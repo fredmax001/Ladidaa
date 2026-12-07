@@ -1,0 +1,37 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS & editor files
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Mobile build artifacts & caches
+*.apk
+*.aab
+mapping.txt
+ios/App/Pods/
+ios/App/DerivedData/
+ios/App/App/public/
+ios/App/build/
+ios/App/build-dd/
+ios/build/
+ios/build-dd/
+SourcePackages/
+*.xcuserstate
+xcuserdata/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

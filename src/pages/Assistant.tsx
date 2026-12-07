@@ -1,0 +1,39 @@
+import { useEffect } from 'react';
+import { useAssistantStore } from '@/store/assistantStore';
+import { useAuthStore } from '@/store/authStore';
+import { Bot } from 'lucide-react';
+
+export default function AssistantPage() {
+  const { setOpen } = useAssistantStore();
+  const { isAuthenticated } = useAuthStore();
+
+  useEffect(() => {
+    // Open the global assistant drawer automatically on this page
+    setOpen(true);
+  }, [setOpen]);
+
+  return (
+    <div className="min-h-dvh bg-[#000000] pt-20 pb-24 px-4">
+      <div className="max-w-2xl mx-auto text-center">
+        <h1 className="text-3xl font-bold text-white mb-4">Ladidaa Assistant</h1>
+        <p className="text-gray-400 mb-8">
+          Find events, tickets, artists, and answers to platform questions.
+          {isAuthenticated
+            ? ' Use the assistant panel below to get started.'
+            : ' Sign in to use the assistant.'}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+          <div className="bg-[#111111] border border-white/10 rounded-xl p-5">
+            <Bot className="w-6 h-6 text-[#b81104] mb-3" />
+            <h3 className="text-white font-semibold mb-1">Ask Anything</h3>
+            <p className="text-gray-500 text-sm">Get help with events, tickets, vendors, and platform navigation.</p>
+          </div>
+          <div className="bg-[#111111] border border-white/10 rounded-xl p-5">
+            <h3 className="text-white font-semibold mb-1">Create Drafts</h3>
+            <p className="text-gray-500 text-sm">Upload flyers or menus to generate event and product drafts.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

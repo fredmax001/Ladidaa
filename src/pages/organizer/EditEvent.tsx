@@ -1,0 +1,1667 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  Calendar, MapPin, Clock, Users, DollarSign, Plus, X, Upload, Loader2, AlertCircle,
+  Ticket, ChevronLeft, Shield, Music, ImageIcon, CreditCard, Tag, Trash2,
+  Check, QrCode, Copy, Share2, Percent
+} from 'lucide-react';
+import { useEventStore } from '@/store/eventStore';
+import { useAuthStore } from '@/store/authStore';
+import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
+import axios from 'axios';
+import { WEB_ORIGIN } from '@/lib/appUrl';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1';
+
+interface TicketTierData {
+  id: string;
+  name: string;
+  price: string;
+  quantity: string;
+  description: string;
+  saleStartDate: string;
+  saleEndDate: string;
+  maxPerPerson: string;
+  originalId?: string;
+}
+
+interface EventFormData {
+  title: string;
+  titleCN: string;
+  description: string;
+  date: string;
+  time: string;
+  endDate: string;
+  endTime: string;
+  venue: string;
+  address: string;
+  city: string;
+  capacity: string;
+  image: string;
+  photoAlbumUrl: string;
+  tags: string[];
+  eventType: string;
+  refundPolicy: string;
+  refundsAllowed: boolean;
+  requireId: boolean;
+  showRemainingTickets: boolean;
+  ticketSalesClosed: boolean;
+  ticketPrice: string;
+  promoterEnabled: boolean;
+  commissionRate: string;
+  discountPercent: string;
+  maxDiscountAmount: string;
+}
+
+const EVENT_TYPES = ['Party', 'Concert', 'Festival', 'Day Party', 'Rooftop Party', 'Club Night', 'Live Music', 'DJ Set'];
+const REFUND_POLICIES = ['Non-refundable', 'Full refund', 'Partial refund', 'Exchange only'];
+
+const SectionCard = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
+  <div className={`bg-[#fffacd] dark:bg-[#111111] border border-black/8 dark:border-white/10 rounded-2xl p-6 shadow-xs dark:shadow-none ${className}`}>
+    {children}
+  </div>
+);
+
+const SectionTitle = ({ icon: Icon, title }: { icon: React.ElementType; title: string }) => (
+  <div className="flex items-center gap-2 mb-4">
+    <Icon className="w-5 h-5 text-[#b81104]" />
+    <h3 className="text-[#000000] dark:text-white font-semibold text-lg">{title}</h3>
+  </div>
+);
+
+const Label = ({ children, required }: { children: React.ReactNode; required?: boolean }) => (
+  <label className="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-2">
+    {children}
+    {required && <span className="text-red-500 ml-1">*</span>}
+  </label>
+);
+
+const Input = (props: React.InputHTMLAttributes<HTMLInputElement>) => (
+  <input
+    {...props}
+    className={`w-full px-4 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#b81104] focus:outline-none transition-colors ${props.className || ''}`}
+  />
+);
+
+const TextArea = (props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+  <textarea
+    {...props}
+    className={`w-full px-4 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#b81104] focus:outline-none transition-colors resize-none ${props.className || ''}`}
+  />
+);
+
+const Select = (props: React.SelectHTMLAttributes<HTMLSelectElement>) => (
+  <select
+    {...props}
+    className={`w-full px-4 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white focus:border-[#b81104] focus:outline-none transition-colors appearance-none cursor-pointer ${props.className || ''}`}
+    style={{
+      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236B7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
+      backgroundRepeat: 'no-repeat',
+      backgroundPosition: 'right 12px center',
+      backgroundSize: '20px',
+      ...props.style,
+    }}
+  />
+);
+
+const EditEvent = () => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { id: eventId } = useParams<{ id: string }>();
+  const { currentEvent, fetchEventById, updateEvent, isLoading, addTicketTier: addTicketTierStore, updateTicketTier, deleteTicketTier } = useEventStore();
+  const { profile, businessProfile, fetchBusinessProfile, session } = useAuthStore();
+  const token = session?.access_token;
+
+  const [isLoadingEvent, setIsLoadingEvent] = useState(true);
+
+  const [formData, setFormData] = useState<EventFormData>({
+    title: '',
+    titleCN: '',
+    description: '',
+    date: '',
+    time: '',
+    endDate: '',
+    endTime: '',
+    venue: '',
+    address: '',
+    city: '',
+    capacity: '',
+    image: '',
+    photoAlbumUrl: '',
+    tags: [],
+    eventType: '',
+    refundPolicy: 'Non-refundable',
+    refundsAllowed: false,
+    requireId: false,
+    showRemainingTickets: true,
+    ticketSalesClosed: false,
+    ticketPrice: '',
+    promoterEnabled: false,
+    commissionRate: '10',
+    discountPercent: '5',
+    maxDiscountAmount: '',
+  });
+
+  const [ticketTiers, setTicketTiers] = useState<TicketTierData[]>([]);
+  const [originalTierIds, setOriginalTierIds] = useState<Set<string>>(new Set());
+
+  const [newTag, setNewTag] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [galleryPreviews, setGalleryPreviews] = useState<string[]>([]);
+  const [isUploadingGallery, setIsUploadingGallery] = useState(false);
+
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [wechatQrFile, setWechatQrFile] = useState<File | null>(null);
+  const [alipayQrFile, setAlipayQrFile] = useState<File | null>(null);
+  const [wechatQrPreview, setWechatQrPreview] = useState('');
+  const [alipayQrPreview, setAlipayQrPreview] = useState('');
+  const [paymentInstructions, setPaymentInstructions] = useState('');
+  const [selectedDjs, setSelectedDjs] = useState<number[]>([]);
+  const [djSearch, setDjSearch] = useState('');
+  const [artists, setArtists] = useState<{ id: number; name?: string; stage_name?: string }[]>([]);
+
+  // Load event data
+  useEffect(() => {
+    if (!eventId) return;
+    const load = async () => {
+      setIsLoadingEvent(true);
+      try {
+        await fetchEventById(eventId);
+      } catch {
+        toast.error(t('organizer.manageEvents.loadErrorToast'));
+        navigate('/dashboard/business/events');
+      } finally {
+        setIsLoadingEvent(false);
+      }
+    };
+    load();
+  }, [eventId, fetchEventById, navigate, t]);
+
+  // Populate form when currentEvent loads
+  useEffect(() => {
+    if (!currentEvent) return;
+
+    // Parse dates
+    const start = currentEvent.start_date ? new Date(currentEvent.start_date) : null;
+    const end = currentEvent.end_date ? new Date(currentEvent.end_date) : null;
+
+    // Parse description for venue
+    let venue = '';
+    let description = currentEvent.description || '';
+    const venueMatch = description.match(/^Venue:\s*(.+?)(?:,\s*(.+))?\n\n([\s\S]*)$/);
+    if (venueMatch) {
+      venue = venueMatch[1] || '';
+      description = venueMatch[3] || '';
+    } else {
+      venue = currentEvent.address || '';
+    }
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    setFormData({
+      title: currentEvent.title || '',
+      titleCN: currentEvent.title_cn || '',
+      description,
+      date: start ? `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}` : '',
+      time: start ? `${pad(start.getHours())}:${pad(start.getMinutes())}` : '',
+      endDate: end ? `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}` : '',
+      endTime: end ? `${pad(end.getHours())}:${pad(end.getMinutes())}` : '',
+      venue,
+      address: currentEvent.address || '',
+      city: currentEvent.city ? currentEvent.city.charAt(0).toUpperCase() + currentEvent.city.slice(1) : '',
+      capacity: currentEvent.capacity ? String(currentEvent.capacity) : '',
+      image: currentEvent.flyer_image || '',
+      photoAlbumUrl: currentEvent.photo_album_url || '',
+      tags: currentEvent.tags || [],
+      eventType: currentEvent.event_type || '',
+      refundPolicy: currentEvent.refund_policy || 'Non-refundable',
+      refundsAllowed: currentEvent.refunds_allowed || false,
+      requireId: currentEvent.require_id || false,
+      showRemainingTickets: currentEvent.show_remaining_tickets ?? true,
+      ticketSalesClosed: Boolean(currentEvent.ticket_sales_closed),
+      ticketPrice: currentEvent.ticket_price != null ? String(currentEvent.ticket_price) : '',
+      promoterEnabled: currentEvent.promoter_enabled || false,
+      commissionRate: currentEvent.default_commission_rate != null ? String(currentEvent.default_commission_rate) : '10',
+      discountPercent: currentEvent.default_discount_percent != null ? String(currentEvent.default_discount_percent) : '5',
+      maxDiscountAmount: currentEvent.max_discount_amount != null ? String(currentEvent.max_discount_amount) : '',
+    });
+
+    // Payment QR codes
+    setPaymentInstructions(currentEvent.payment_instructions || '');
+    setWechatQrPreview(currentEvent.wechat_qr_url || '');
+    setAlipayQrPreview(currentEvent.alipay_qr_url || '');
+    setWechatQrFile(null);
+    setAlipayQrFile(null);
+
+    // DJs
+    setSelectedDjs(currentEvent.djs?.map((dj: {id: string | number}) => Number(dj.id)) || []);
+
+    // Gallery
+    setGalleryPreviews(currentEvent.gallery_images || []);
+    setGalleryFiles([]);
+
+    // Ticket tiers
+    if (currentEvent.ticket_tiers?.length) {
+      const tiers = currentEvent.ticket_tiers.map((tier) => ({
+        id: tier.id,
+        originalId: tier.id,
+        name: tier.name || '',
+        price: tier.price != null ? String(tier.price) : '',
+        quantity: tier.quantity != null ? String(tier.quantity) : '',
+        description: tier.description || '',
+        saleStartDate: tier.sale_start ? tier.sale_start.split('T')[0] : '',
+        saleEndDate: tier.sale_end ? tier.sale_end.split('T')[0] : '',
+        maxPerPerson: tier.max_per_order != null ? String(tier.max_per_order) : '10',
+      }));
+      setTicketTiers(tiers);
+      setOriginalTierIds(new Set(tiers.map(t => t.id)));
+    } else {
+      setTicketTiers([{
+        id: '1',
+        name: 'General Admission',
+        price: '',
+        quantity: '',
+        description: '',
+        saleStartDate: '',
+        saleEndDate: '',
+        maxPerPerson: '10',
+      }]);
+      setOriginalTierIds(new Set());
+    }
+  }, [currentEvent]);
+
+  useEffect(() => {
+    const loadBusinessProfile = async () => {
+      if (!businessProfile && profile?.id) {
+        try {
+          await fetchBusinessProfile();
+        } catch {
+          toast.warning(t('organizer.createEvent.businessProfileWarning'));
+        }
+      }
+    };
+    loadBusinessProfile();
+  }, [profile, businessProfile, fetchBusinessProfile, t]);
+
+  useEffect(() => {
+    const fetchArtists = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/artists?limit=100`);
+        if (res.ok) {
+          const data = await res.json();
+          setArtists(data.artists || data || []);
+        }
+      } catch {
+        // non-blocking
+      }
+    };
+    fetchArtists();
+  }, []);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value, type } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? (e.target as HTMLInputElement).checked : value,
+    }));
+  };
+
+  const handleTicketTierChange = (id: string, field: keyof TicketTierData, value: string) => {
+    setTicketTiers(tiers => tiers.map(tier =>
+      tier.id === id ? { ...tier, [field]: value } : tier
+    ));
+  };
+
+  const addTicketTier = () => {
+    if (ticketTiers.length >= 4) {
+      toast.error(t('organizer.createEvent.maxTiersError'));
+      return;
+    }
+    const newId = String(Date.now());
+    setTicketTiers([...ticketTiers, {
+      id: newId,
+      name: '',
+      price: '',
+      quantity: '',
+      description: '',
+      saleStartDate: '',
+      saleEndDate: '',
+      maxPerPerson: '10',
+    }]);
+  };
+
+  const removeTicketTier = (id: string) => {
+    if (ticketTiers.length <= 1) {
+      toast.error(t('organizer.createEvent.minTiersError'));
+      return;
+    }
+    setTicketTiers(tiers => tiers.filter(tier => tier.id !== id));
+  };
+
+  const handleAddTag = () => {
+    if (newTag && !formData.tags.includes(newTag)) {
+      setFormData({ ...formData, tags: [...formData.tags, newTag] });
+      setNewTag('');
+    }
+  };
+
+  const handleImageFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error(t('organizer.createEvent.invalidImageError'));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t('organizer.createEvent.imageSizeError'));
+      return;
+    }
+    setImageFile(file);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setFormData(prev => ({ ...prev, image: e.target?.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleGallerySelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const validFiles = files.filter(file => {
+      if (!file.type.startsWith('image/')) {
+        toast.error(`Skipped ${file.name}: not an image`);
+        return false;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error(`Skipped ${file.name}: exceeds 5MB`);
+        return false;
+      }
+      return true;
+    });
+
+    setGalleryFiles(prev => [...prev, ...validFiles]);
+    validFiles.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setGalleryPreviews(prev => [...prev, e.target?.result as string]);
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const removeGalleryImage = (index: number) => {
+    // If index is within existing gallery previews that came from server (not new files)
+    const serverImagesCount = galleryPreviews.length - galleryFiles.length;
+    if (index < serverImagesCount) {
+      // It's a server image, just remove from previews
+      setGalleryPreviews(prev => prev.filter((_, i) => i !== index));
+    } else {
+      // It's a new file
+      const fileIndex = index - serverImagesCount;
+      setGalleryFiles(prev => prev.filter((_, i) => i !== fileIndex));
+      setGalleryPreviews(prev => prev.filter((_, i) => i !== index));
+    }
+  };
+
+  const handleQrFileSelect = (type: 'wechat' | 'alipay') => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error(t('organizer.createEvent.invalidQrImage'));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error(t('organizer.createEvent.qrSizeError'));
+      return;
+    }
+    if (type === 'wechat') {
+      setWechatQrFile(file);
+      setWechatQrPreview(URL.createObjectURL(file));
+    } else {
+      setAlipayQrFile(file);
+      setAlipayQrPreview(URL.createObjectURL(file));
+    }
+  };
+
+  const uploadQrCodes = async (eventId: number) => {
+    if (!wechatQrFile && !alipayQrFile && !paymentInstructions) return;
+    const authToken = session?.access_token || localStorage.getItem('auth-token') || localStorage.getItem('auth_token') || localStorage.getItem('token');
+    if (!authToken) return;
+
+    const formDataUpload = new FormData();
+    if (wechatQrFile) formDataUpload.append('wechat_qr', wechatQrFile);
+    if (alipayQrFile) formDataUpload.append('alipay_qr', alipayQrFile);
+    if (paymentInstructions) formDataUpload.append('payment_instructions', paymentInstructions);
+    if (formData.ticketPrice) formDataUpload.append('ticket_price', formData.ticketPrice);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/events/${eventId}/upload-qr`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+        body: formDataUpload,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.detail || 'Failed to upload QR codes');
+      }
+    } catch {
+      toast.error('Failed to upload QR codes');
+    }
+  };
+
+  const uploadFile = async (file: File): Promise<string> => {
+    const authToken = session?.access_token || localStorage.getItem('auth-token') || localStorage.getItem('auth_token') || localStorage.getItem('token');
+    if (!authToken) throw new Error(t('organizer.createEvent.authRequiredError'));
+    const formDataUpload = new FormData();
+    formDataUpload.append('file', file);
+    const response = await fetch(`${API_BASE_URL}/media/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
+      body: formDataUpload,
+    });
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || t('organizer.createEvent.uploadImageError'));
+    }
+    const data = await response.json();
+    return data.url;
+  };
+
+  const uploadFlyer = async (): Promise<string> => {
+    if (!imageFile) return formData.image;
+    setIsUploadingImage(true);
+    try {
+      return await uploadFile(imageFile);
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  const uploadGallery = async (): Promise<string[]> => {
+    if (galleryFiles.length === 0) return galleryPreviews;
+    setIsUploadingGallery(true);
+    try {
+      // existing server images + newly uploaded
+      const serverImagesCount = galleryPreviews.length - galleryFiles.length;
+      const existingUrls = galleryPreviews.slice(0, serverImagesCount);
+      const newUrls = await Promise.all(galleryFiles.map(file => uploadFile(file)));
+      return [...existingUrls, ...newUrls];
+    } finally {
+      setIsUploadingGallery(false);
+    }
+  };
+
+  const createTicketTierApi = async (eventId: number, tier: TicketTierData, authToken: string) => {
+    const response = await fetch(`${API_BASE_URL}/events/${eventId}/ticket-tiers`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: tier.name,
+        price: parseFloat(tier.price),
+        quantity: parseInt(tier.quantity),
+        description: tier.description,
+        currency: 'CNY',
+        max_per_order: parseInt(tier.maxPerPerson) || 10,
+        sale_start: tier.saleStartDate ? `${tier.saleStartDate}T00:00:00` : undefined,
+        sale_end: tier.saleEndDate ? `${tier.saleEndDate}T23:59:59` : undefined,
+      }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || `Failed to create tier: ${tier.name}`);
+    }
+    return response.json();
+  };
+
+  const handleSubmit = async () => {
+    if (!eventId) return;
+    if (!formData.title.trim()) {
+      toast.error(t('organizer.createEvent.titleRequired'));
+      return;
+    }
+    if (!formData.date) {
+      toast.error(t('organizer.createEvent.dateRequired'));
+      return;
+    }
+    if (!formData.time) {
+      toast.error(t('organizer.createEvent.timeRequired'));
+      return;
+    }
+    if (!formData.venue.trim()) {
+      toast.error(t('organizer.createEvent.venueRequired'));
+      return;
+    }
+    if (!formData.city.trim()) {
+      toast.error(t('organizer.createEvent.cityRequired'));
+      return;
+    }
+    if (!formData.capacity || parseInt(formData.capacity) < 1) {
+      toast.error(t('organizer.createEvent.capacityRequired'));
+      return;
+    }
+    if (!formData.image && !imageFile) {
+      toast.error(t('organizer.createEvent.flyerRequired'));
+      return;
+    }
+
+    for (const tier of ticketTiers) {
+      if (!tier.name.trim()) {
+        toast.error(t('organizer.createEvent.tierNameRequired', { id: tier.id }));
+        return;
+      }
+      const tierPrice = parseFloat(tier.price);
+      if (isNaN(tierPrice) || tierPrice < 0) {
+        toast.error(t('organizer.createEvent.tierPriceRequired', { name: tier.name }));
+        return;
+      }
+      if (!tier.quantity || parseInt(tier.quantity) < 1) {
+        toast.error(t('organizer.createEvent.tierQuantityRequired', { name: tier.name }));
+        return;
+      }
+    }
+
+    const authToken = session?.access_token || localStorage.getItem('auth-token') || localStorage.getItem('auth_token') || localStorage.getItem('token');
+    if (!authToken) {
+      toast.error(t('organizer.createEvent.authRequiredError'));
+      return;
+    }
+
+    try {
+      const flyerImageUrl = imageFile ? await uploadFlyer() : formData.image;
+      const galleryUrls = await uploadGallery();
+
+      // Build description with embedded metadata (avoid duplicating prefix if already present)
+      let cleanDesc = (formData.description || '').replace(/^Venue:\s*.+?\n\n/, '');
+      const fullDescription = `${t('organizer.createEvent.venuePrefix')} ${formData.venue}${formData.address ? `, ${formData.address}` : ''}\n\n${cleanDesc}`;
+
+      const startLocal = new Date(`${formData.date}T${formData.time}`);
+      const endLocal = formData.endDate && formData.endTime
+        ? new Date(`${formData.endDate}T${formData.endTime}`)
+        : startLocal;
+
+      const updateData = {
+        title: formData.title.trim(),
+        title_cn: formData.titleCN.trim() || undefined,
+        description: fullDescription.trim(),
+        start_date: startLocal.toISOString(),
+        end_date: endLocal.toISOString(),
+        city: formData.city.trim().toLowerCase(),
+        flyer_image: flyerImageUrl,
+        gallery_images: galleryUrls,
+        photo_album_url: formData.photoAlbumUrl.trim(),
+        capacity: parseInt(formData.capacity),
+        address: formData.address || formData.venue,
+        event_type: formData.eventType || undefined,
+        refund_policy: formData.refundPolicy || undefined,
+        refunds_allowed: formData.refundsAllowed,
+        require_id: formData.requireId,
+        show_remaining_tickets: formData.showRemainingTickets,
+        ticket_sales_closed: formData.ticketSalesClosed,
+        ticket_price: formData.ticketPrice ? parseFloat(formData.ticketPrice) : undefined,
+        tags: formData.tags.length > 0 ? formData.tags : undefined,
+        dj_ids: selectedDjs.length > 0 ? selectedDjs : undefined,
+        promoter_enabled: formData.promoterEnabled,
+        default_commission_rate: formData.promoterEnabled ? parseFloat(formData.commissionRate || '10') : undefined,
+        default_discount_percent: formData.promoterEnabled ? parseFloat(formData.discountPercent || '5') : undefined,
+        max_discount_amount: formData.promoterEnabled && formData.maxDiscountAmount ? parseFloat(formData.maxDiscountAmount) : undefined,
+      };
+
+      await updateEvent(eventId, updateData);
+
+      // Upload payment QR codes
+      await uploadQrCodes(Number(eventId));
+
+      // Sync ticket tiers
+      const currentTierIds = new Set(ticketTiers.map(t => t.id));
+      const tiersToDelete = Array.from(originalTierIds).filter(id => !currentTierIds.has(id));
+      for (const tierId of tiersToDelete) {
+        await deleteTicketTier(tierId);
+      }
+
+      for (const tier of ticketTiers) {
+        if (tier.originalId && originalTierIds.has(tier.originalId)) {
+          // Update existing
+          await updateTicketTier(tier.originalId, {
+            name: tier.name,
+            price: parseFloat(tier.price),
+            quantity: parseInt(tier.quantity),
+            description: tier.description,
+            max_per_order: parseInt(tier.maxPerPerson) || 10,
+            sale_start: tier.saleStartDate ? `${tier.saleStartDate}T00:00:00` : undefined,
+            sale_end: tier.saleEndDate ? `${tier.saleEndDate}T23:59:59` : undefined,
+          });
+        } else {
+          // Create new
+          await createTicketTierApi(Number(eventId), tier, authToken);
+        }
+      }
+
+      toast.success(t('organizer.manageEvents.updateSuccess'));
+      setShowSuccessModal(true);
+    } catch (error) {
+      console.error('Failed to update event:', error);
+      toast.error(error instanceof Error ? error.message : t('organizer.manageEvents.updateError'));
+    }
+  };
+
+  const isSubmitting = isLoading || isUploadingImage || isUploadingGallery || isLoadingEvent;
+
+  const formatPreviewDate = () => {
+    if (!formData.date || !formData.time) return null;
+    const date = new Date(`${formData.date}T${formData.time}`);
+    return date.toLocaleString('en-US', {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  };
+
+  if (isLoadingEvent) {
+    return (
+      <div className="min-h-dvh flex items-center justify-center">
+        <Loader2 className="w-10 h-10 text-[#b81104] animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh pb-24">
+      {/* Header */}
+      <div className="sticky top-20 z-30 bg-[#fffacd]/95 dark:bg-[#000000]/90 backdrop-blur-md border-b border-black/8 dark:border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => navigate('/dashboard/business/events')}
+                className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors"
+              >
+                <ChevronLeft className="w-6 h-6 text-[#000000] dark:text-white" />
+              </button>
+              <div>
+                <h1 className="text-xl font-bold text-[#000000] dark:text-white">
+                  {formData.title || t('organizer.manageEvents.editModalTitle')}
+                </h1>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  {formData.city ? `${formData.city} • ` : ''}
+                  {formData.date || t('organizer.createEvent.draft')}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard/business/events')}
+                disabled={isSubmitting}
+                className="px-3 sm:px-4 py-2 text-sm text-gray-500 hover:text-[#000000] dark:text-gray-400 dark:hover:text-white transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+                className="px-4 sm:px-6 py-2 bg-[#000000] dark:bg-[#b81104] text-[#b81104] dark:text-black rounded-lg hover:bg-black dark:hover:bg-[#960e03] transition-colors disabled:opacity-50 font-semibold text-sm shadow-xs"
+              >
+                {isSubmitting ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {t('organizer.manageEvents.saving')}
+                  </span>
+                ) : (
+                  t('organizer.manageEvents.saveChanges')
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Left Column - Main Content */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Flyer Upload */}
+            <SectionCard>
+              <SectionTitle icon={ImageIcon} title={t('organizer.createEvent.eventFlyer')} />
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageFileSelect}
+                  disabled={isUploadingImage}
+                  className="hidden"
+                  id="flyer-upload"
+                />
+                {!formData.image ? (
+                  <label
+                    htmlFor="flyer-upload"
+                    className="flex flex-col items-center justify-center gap-4 p-12 border-2 border-dashed border-black/20 dark:border-white/20 rounded-xl text-gray-500 dark:text-gray-400 hover:border-[#b81104] hover:text-[#b81104] cursor-pointer transition-colors"
+                  >
+                    {isUploadingImage ? (
+                      <Loader2 className="w-10 h-10 animate-spin" />
+                    ) : (
+                      <Upload className="w-10 h-10" />
+                    )}
+                    <div className="text-center">
+                      <p className="text-[#000000] dark:text-white font-medium mb-1">
+                        {isUploadingImage ? t('organizer.createEvent.uploading') : t('organizer.createEvent.uploadFlyerHint')}
+                      </p>
+                      <p className="text-sm text-gray-500">JPEG or PNG, max 5MB</p>
+                    </div>
+                  </label>
+                ) : (
+                  <div className="relative rounded-xl overflow-hidden border border-black/10 dark:border-white/10">
+                    <img
+                      src={formData.image}
+                      alt={t('organizer.createEvent.flyerAlt')}
+                      className="w-full aspect-video object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormData(prev => ({ ...prev, image: '' }));
+                        setImageFile(null);
+                      }}
+                      className="absolute top-4 right-4 px-4 py-2 bg-black/70 text-white text-sm rounded-lg hover:bg-black/90 transition-colors"
+                    >
+                      Change Photo
+                    </button>
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+
+            {/* General Info */}
+            <SectionCard>
+              <SectionTitle icon={Tag} title={t('organizer.createEvent.generalInfo')} />
+              <div className="space-y-5">
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label required>{t('organizer.createEvent.eventNameEN')}</Label>
+                    <Input
+                      type="text"
+                      name="title"
+                      value={formData.title}
+                      onChange={handleChange}
+                      placeholder="e.g., Neon Nights"
+                    />
+                  </div>
+                  <div>
+                    <Label>{t('organizer.createEvent.eventNameZH')}</Label>
+                    <Input
+                      type="text"
+                      name="titleCN"
+                      value={formData.titleCN}
+                      onChange={handleChange}
+                      placeholder="例如：霓虹之夜"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label>{t('organizer.createEvent.eventType')}</Label>
+                    <Select name="eventType" value={formData.eventType} onChange={handleChange}>
+                      <option value="" className="bg-[#fffacd] dark:bg-[#111111] text-[#000000] dark:text-white">{t('organizer.createEvent.selectType')}</option>
+                      {EVENT_TYPES.map(type => (
+                        <option key={type} value={type} className="bg-[#fffacd] dark:bg-[#111111] text-[#000000] dark:text-white">{type}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>{t('organizer.createEvent.refundPolicy')}</Label>
+                    <Select name="refundPolicy" value={formData.refundPolicy} onChange={handleChange}>
+                      {REFUND_POLICIES.map(policy => (
+                        <option key={policy} value={policy} className="bg-[#fffacd] dark:bg-[#111111] text-[#000000] dark:text-white">{policy}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="flex items-start gap-3 pt-6">
+                    <input
+                      type="checkbox"
+                      name="refundsAllowed"
+                      checked={formData.refundsAllowed}
+                      onChange={handleChange}
+                      className="mt-1 w-5 h-5 rounded border-black/20 dark:border-white/20 bg-[#f7f0be] dark:bg-white/5 text-[#b81104] focus:ring-[#b81104]"
+                    />
+                    <div>
+                      <p className="text-[#000000] dark:text-white text-sm font-medium">{t('organizer.createEvent.allowRefunds', 'Allow cancellations & refunds')}</p>
+                      <p className="text-gray-500 dark:text-gray-400 text-xs">{t('organizer.createEvent.allowRefundsDesc', 'Buyers can cancel their orders and request refunds')}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <Label required>{t('organizer.createEvent.venueName')}</Label>
+                  <div className="relative">
+                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                    <Input
+                      type="text"
+                      name="venue"
+                      value={formData.venue}
+                      onChange={handleChange}
+                      placeholder="e.g., Warehouse District"
+                      className="pl-12"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label>{t('organizer.createEvent.addressLabel')}</Label>
+                    <Input
+                      type="text"
+                      name="address"
+                      value={formData.address}
+                      onChange={handleChange}
+                      placeholder={t('organizer.createEvent.addressPlaceholder')}
+                    />
+                  </div>
+                  <div>
+                    <Label required>City</Label>
+                    <Select name="city" value={formData.city} onChange={handleChange}>
+                      <option value="" disabled className="bg-[#fffacd] dark:bg-[#1a1a1a] text-gray-500">Select a city</option>
+                      {['Beijing', 'Shanghai', 'Guangzhou', 'Shenzhen', 'Chengdu', 'Hangzhou', 'Ningbo', 'Yiwu', 'Nanjing', 'Wuhan', "Xi'an", 'Chongqing', 'Suzhou', 'Tianjin', 'Qingdao', 'Dalian', 'Xiamen', 'Kunming', 'Changsha', 'Zhengzhou'].map(city => (
+                        <option key={city} value={city} className="bg-[#fffacd] dark:bg-[#1a1a1a] text-[#000000] dark:text-white">{city}</option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+
+                <div>
+                  <Label>{t('organizer.createEvent.tagsLabel')}</Label>
+                  <div className="flex gap-2 mb-2">
+                    <input
+                      type="text"
+                      value={newTag}
+                      onChange={(e) => setNewTag(e.target.value)}
+                      onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddTag())}
+                      placeholder={t('organizer.createEvent.addTag')}
+                      className="flex-1 px-4 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#b81104] focus:outline-none transition-colors"
+                    />
+                    <button
+                      onClick={handleAddTag}
+                      disabled={!newTag.trim()}
+                      className="px-4 py-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+                    >
+                      <Plus className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {formData.tags.map(tag => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-3 py-1 bg-[#b81104]/20 text-[#b81104] text-sm rounded-full font-medium"
+                      >
+                        #{tag}
+                        <button onClick={() => setFormData(prev => ({ ...prev, tags: prev.tags.filter(t => t !== tag) }))} className="hover:text-[#000000] dark:hover:text-white transition-colors">
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label required>{t('organizer.createEvent.startDate')}</Label>
+                    <div className="relative">
+                      <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                      <Input
+                        type="date"
+                        name="date"
+                        value={formData.date}
+                        onChange={handleChange}
+                        className="pl-12"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label required>{t('organizer.createEvent.startTime')}</Label>
+                    <div className="relative">
+                      <Clock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                      <Input
+                        type="time"
+                        name="time"
+                        value={formData.time}
+                        onChange={handleChange}
+                        className="pl-12"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label>{t('organizer.createEvent.endDate')}</Label>
+                    <div className="relative">
+                      <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                      <Input
+                        type="date"
+                        name="endDate"
+                        value={formData.endDate}
+                        onChange={handleChange}
+                        min={formData.date || undefined}
+                        className="pl-12"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label>{t('organizer.createEvent.endTime')}</Label>
+                    <div className="relative">
+                      <Clock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                      <Input
+                        type="time"
+                        name="endTime"
+                        value={formData.endTime}
+                        onChange={handleChange}
+                        className="pl-12"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <Label>{t('organizer.createEvent.descriptionLabel')}</Label>
+                  <TextArea
+                    name="description"
+                    value={formData.description}
+                    onChange={handleChange}
+                    rows={5}
+                    placeholder={t('organizer.createEvent.descriptionPlaceholder')}
+                  />
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* Music / DJs */}
+            <SectionCard>
+              <SectionTitle icon={Music} title={t('organizer.createEvent.musicLineup')} />
+              <div className="space-y-4">
+                <div>
+                  <Label>Music Style</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {['Afrobeats', 'Amapiano', 'Techno', 'House', 'Hip Hop', 'R&B', 'Jazz', 'Reggae', 'Dancehall'].map(style => (
+                      <button
+                        key={style}
+                        type="button"
+                        onClick={() => {
+                          if (formData.tags.includes(style)) {
+                            setFormData(prev => ({ ...prev, tags: prev.tags.filter(t => t !== style) }));
+                          } else {
+                            setFormData(prev => ({ ...prev, tags: [...prev.tags, style] }));
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
+                          formData.tags.includes(style)
+                            ? 'bg-[#b81104] text-[#fffacd] font-medium'
+                            : 'bg-black/5 dark:bg-white/5 text-gray-700 dark:text-gray-300 hover:bg-black/10 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        {style}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <Label>DJ Line-up</Label>
+                  {artists.length === 0 ? (
+                    <p className="text-gray-500 text-sm">No DJs on the platform yet.</p>
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        value={djSearch}
+                        onChange={(e) => setDjSearch(e.target.value)}
+                        placeholder="Search DJs..."
+                        className="w-full px-4 py-2 mb-2 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white text-sm focus:border-[#b81104] focus:outline-none transition-colors placeholder-gray-400 dark:placeholder-gray-500"
+                      />
+                      <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1">
+                        {artists
+                          .filter(a => {
+                            const q = djSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (a.stage_name || a.name || '').toLowerCase().includes(q);
+                          })
+                          .map(artist => {
+                            const isSelected = selectedDjs.includes(artist.id);
+                            return (
+                              <button
+                                key={artist.id}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedDjs(prev =>
+                                    isSelected ? prev.filter(id => id !== artist.id) : [...prev, artist.id]
+                                  )
+                                }
+                                className={`px-3 py-1.5 rounded-lg text-sm flex items-center gap-1.5 transition-colors ${
+                                  isSelected
+                                    ? 'bg-[#b81104] text-[#fffacd] font-medium'
+                                    : 'bg-black/5 dark:bg-white/5 text-gray-700 dark:text-gray-300 hover:bg-black/10 dark:hover:bg-white/10'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-3.5 h-3.5" />}
+                                {artist.stage_name || artist.name}
+                              </button>
+                            );
+                          })}
+                      </div>
+                      <p className="text-gray-500 text-xs mt-1.5">
+                        {selectedDjs.length > 0
+                          ? `${selectedDjs.length} DJ${selectedDjs.length > 1 ? 's' : ''} selected. Tap to add or remove.`
+                          : 'Tap to select DJs for the line-up.'}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* Photos / Gallery & Cloud Album */}
+            <SectionCard>
+              <SectionTitle icon={ImageIcon} title={t('organizer.createEvent.photos', 'Photos & Cloud Album')} />
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-4">
+                {galleryPreviews.map((preview, index) => (
+                  <div key={index} className="relative aspect-square rounded-lg overflow-hidden border border-black/10 dark:border-white/10">
+                    <img src={preview} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeGalleryImage(index)}
+                      className="absolute top-1 right-1 w-6 h-6 bg-black/60 rounded-full flex items-center justify-center text-white hover:bg-red-500 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+                <label className="flex flex-col items-center justify-center aspect-square border-2 border-dashed border-black/20 dark:border-white/20 rounded-lg cursor-pointer hover:border-[#b81104] transition-colors">
+                  <Plus className="w-6 h-6 text-gray-500" />
+                  <span className="text-xs text-gray-500 mt-1">Add photos</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleGallerySelect}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <div>
+                <Label>Cloud Photo Album Link (Google Drive, Baidu Netdisk, WeChat Album, iCloud, Dropbox)</Label>
+                <Input
+                  type="url"
+                  name="photoAlbumUrl"
+                  value={formData.photoAlbumUrl}
+                  onChange={handleChange}
+                  placeholder="https://drive.google.com/... or external cloud photo album URL"
+                />
+                <p className="text-gray-500 text-xs mt-1.5">
+                  Attendees can open this cloud link directly from the event page and recaps page to view & download photos.
+                </p>
+              </div>
+            </SectionCard>
+
+            {/* Tickets */}
+            <SectionCard>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2">
+                  <Ticket className="w-5 h-5 text-[#b81104]" />
+                  <h3 className="text-[#000000] dark:text-white font-semibold text-lg">{t('organizer.createEvent.tickets')}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextClosed = !formData.ticketSalesClosed;
+                    setFormData(prev => ({ ...prev, ticketSalesClosed: nextClosed }));
+                    if (!eventId) return;
+                    try {
+                      const authToken = token || localStorage.getItem('auth-token') || localStorage.getItem('auth_token') || localStorage.getItem('token');
+                      const res = await fetch(`${API_BASE_URL}/tickets/events/${eventId}/toggle-sales?closed=${nextClosed}`, {
+                        method: 'POST',
+                        headers: { Authorization: `Bearer ${authToken}` },
+                      });
+                      const data = await res.json();
+                      if (res.ok) {
+                        toast.success(data.message || (nextClosed ? 'Ticket sales closed' : 'Ticket sales re-opened'));
+                      } else {
+                        setFormData(prev => ({ ...prev, ticketSalesClosed: !nextClosed }));
+                        toast.error(data.detail || 'Failed to update ticket sales status');
+                      }
+                    } catch {
+                      setFormData(prev => ({ ...prev, ticketSalesClosed: !nextClosed }));
+                      toast.error('Failed to update ticket sales status');
+                    }
+                  }}
+                  className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors ${
+                    formData.ticketSalesClosed
+                      ? 'bg-green-500/15 text-green-600 dark:text-green-400 border border-green-500/30 hover:bg-green-500/25'
+                      : 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 hover:bg-red-500/25'
+                  }`}
+                >
+                  <Clock className="w-4 h-4" />
+                  {formData.ticketSalesClosed ? 'Re-open Ticket Sales' : 'Close Ticket Sales'}
+                </button>
+              </div>
+              {formData.ticketSalesClosed && (
+                <div className="mb-4 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-sm flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>Ticket sales are currently <strong>closed</strong> for this event. Buyers cannot purchase tickets until you re-open sales.</span>
+                </div>
+              )}
+              <div className="space-y-4">
+                {ticketTiers.map((tier, index) => (
+                  <div key={tier.id} className="p-4 bg-neutral-50/80 dark:bg-white/5 border border-black/8 dark:border-white/10 rounded-xl">
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-2">
+                        <Ticket className="w-4 h-4 text-[#b81104]" />
+                        <span className="text-[#000000] dark:text-white font-medium">{tier.name || `${t('organizer.createEvent.ticket')} ${index + 1}`}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => removeTicketTier(tier.id)}
+                          disabled={ticketTiers.length <= 1}
+                          className="p-2 text-gray-400 hover:text-red-500 transition-colors disabled:opacity-30"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-4 mb-4">
+                      <Input
+                        type="text"
+                        value={tier.name}
+                        onChange={(e) => handleTicketTierChange(tier.id, 'name', e.target.value)}
+                        placeholder={t('organizer.createEvent.ticketCategory')}
+                      />
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="relative">
+                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                          <Input
+                            type="number"
+                            value={tier.price}
+                            onChange={(e) => handleTicketTierChange(tier.id, 'price', e.target.value)}
+                            placeholder={t('organizer.createEvent.ticketPrice')}
+                            className="pl-9"
+                          />
+                        </div>
+                        <div className="relative">
+                          <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                          <Input
+                            type="number"
+                            value={tier.quantity}
+                            onChange={(e) => handleTicketTierChange(tier.id, 'quantity', e.target.value)}
+                            placeholder={t('organizer.createEvent.qty')}
+                            className="pl-9"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid sm:grid-cols-3 gap-3 text-sm">
+                      <div>
+                        <span className="text-gray-500 text-xs block mb-1">{t('organizer.createEvent.saleStart')}</span>
+                        <Input
+                          type="date"
+                          value={tier.saleStartDate}
+                          onChange={(e) => handleTicketTierChange(tier.id, 'saleStartDate', e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <span className="text-gray-500 text-xs block mb-1">{t('organizer.createEvent.saleEnd')}</span>
+                        <Input
+                          type="date"
+                          value={tier.saleEndDate}
+                          onChange={(e) => handleTicketTierChange(tier.id, 'saleEndDate', e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <span className="text-gray-500 text-xs block mb-1">{t('organizer.createEvent.maxPerPerson')}</span>
+                        <Input
+                          type="number"
+                          value={tier.maxPerPerson}
+                          onChange={(e) => handleTicketTierChange(tier.id, 'maxPerPerson', e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <button
+                  onClick={addTicketTier}
+                  disabled={ticketTiers.length >= 4}
+                  className="w-full py-3 border-2 border-dashed border-black/20 dark:border-white/20 rounded-xl text-gray-600 dark:text-gray-400 hover:border-[#b81104] hover:text-[#b81104] transition-colors disabled:opacity-50 flex items-center justify-center gap-2 font-medium"
+                >
+                  <Plus className="w-5 h-5" />
+                  {t('organizer.createEvent.addTicketCategory')}
+                </button>
+              </div>
+            </SectionCard>
+          </div>
+
+          {/* Right Column - Sidebar */}
+          <div className="space-y-6">
+            {/* Preview Card */}
+            <SectionCard className="sticky top-24">
+              <h3 className="text-[#000000] dark:text-white font-semibold mb-4">{t('organizer.createEvent.eventPreview')}</h3>
+              <div className="rounded-xl overflow-hidden border border-black/10 dark:border-white/10 bg-[#f7f0be] dark:bg-[#000000]">
+                {formData.image ? (
+                  <img src={formData.image} alt="" className="w-full h-40 object-cover" />
+                ) : (
+                  <div className="w-full h-40 bg-black/5 dark:bg-white/5 flex items-center justify-center">
+                    <ImageIcon className="w-10 h-10 text-black/20 dark:text-white/20" />
+                  </div>
+                )}
+                <div className="p-4">
+                  <h4 className="text-[#000000] dark:text-white font-semibold mb-2 line-clamp-1">
+                    {formData.title || t('organizer.createEvent.eventTitle')}
+                  </h4>
+                  {formatPreviewDate() && (
+                    <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400 text-sm mb-2">
+                      <Calendar className="w-4 h-4 text-[#b81104]" />
+                      {formatPreviewDate()}
+                    </div>
+                  )}
+                  {(formData.venue || formData.city) && (
+                    <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400 text-sm mb-3">
+                      <MapPin className="w-4 h-4 text-[#b81104]" />
+                      {formData.venue}{formData.city ? `, ${formData.city}` : ''}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {formData.tags.slice(0, 3).map(tag => (
+                      <span key={tag} className="px-2 py-1 bg-black/5 dark:bg-white/5 text-gray-600 dark:text-gray-400 text-xs rounded">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* Capacity */}
+            <SectionCard>
+              <SectionTitle icon={Users} title={t('organizer.createEvent.capacityLabel')} />
+              <div className="relative">
+                <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                <Input
+                  type="number"
+                  name="capacity"
+                  value={formData.capacity}
+                  onChange={handleChange}
+                  placeholder="100"
+                  min="1"
+                  className="pl-12"
+                />
+              </div>
+            </SectionCard>
+
+            {/* Security & Verification */}
+            <SectionCard>
+              <SectionTitle icon={Shield} title={t('organizer.createEvent.securityVerification')} />
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="requireId"
+                  checked={formData.requireId}
+                  onChange={handleChange}
+                  className="mt-1 w-5 h-5 rounded border-black/20 dark:border-white/20 bg-[#f7f0be] dark:bg-white/5 text-[#b81104] focus:ring-[#b81104]"
+                />
+                <div>
+                  <p className="text-[#000000] dark:text-white text-sm font-medium">{t('organizer.createEvent.requireIdDocument')}</p>
+                  <p className="text-gray-500 dark:text-gray-400 text-xs">{t('organizer.createEvent.requireIdDescription')}</p>
+                </div>
+              </label>
+              <label className="flex items-start gap-3 cursor-pointer mt-4">
+                <input
+                  type="checkbox"
+                  name="showRemainingTickets"
+                  checked={formData.showRemainingTickets}
+                  onChange={handleChange}
+                  className="mt-1 w-5 h-5 rounded border-black/20 dark:border-white/20 bg-[#f7f0be] dark:bg-white/5 text-[#b81104] focus:ring-[#b81104]"
+                />
+                <div>
+                  <p className="text-[#000000] dark:text-white text-sm font-medium">{t('organizer.createEvent.showTicketsRemaining')}</p>
+                  <p className="text-gray-500 dark:text-gray-400 text-xs">{t('organizer.createEvent.showTicketsRemainingDescription')}</p>
+                </div>
+              </label>
+            </SectionCard>
+
+            {/* Payment Setup - PROMINENT */}
+            <SectionCard className="border-[#b81104]/30 bg-[#b81104]/5">
+              <div className="flex items-center gap-2 mb-4">
+                <CreditCard className="w-5 h-5 text-[#b81104]" />
+                <h3 className="text-[#000000] dark:text-white font-semibold text-lg">{t('organizer.createEvent.paymentSetup')}</h3>
+              </div>
+              <p className="text-gray-600 dark:text-gray-400 text-sm mb-4">
+                {t('organizer.createEvent.paymentSetupDescription')}
+              </p>
+              <div className="space-y-4">
+                <div>
+                  <Label>{t('organizer.createEvent.ticketPriceLabel')}</Label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                    <Input
+                      type="number"
+                      name="ticketPrice"
+                      value={formData.ticketPrice}
+                      onChange={handleChange}
+                      placeholder="e.g. 150"
+                      min="0"
+                      step="0.01"
+                      className="pl-12"
+                    />
+                  </div>
+                </div>
+
+                {/* WeChat QR */}
+                <div>
+                  <Label>{t('organizer.createEvent.wechatQr')}</Label>
+                  <div className="relative">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleQrFileSelect('wechat')}
+                      className="hidden"
+                      id="wechat-qr-upload"
+                    />
+                    <label
+                      htmlFor="wechat-qr-upload"
+                      className="flex items-center gap-3 p-4 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 border-dashed rounded-xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                    >
+                      {wechatQrPreview ? (
+                        <img src={wechatQrPreview} alt="WeChat QR" className="w-16 h-16 object-contain rounded-lg" />
+                      ) : (
+                        <div className="w-16 h-16 bg-black/5 dark:bg-white/5 rounded-lg flex items-center justify-center">
+                          <QrCode className="w-6 h-6 text-gray-500" />
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-[#000000] dark:text-white text-sm font-medium">
+                          {wechatQrPreview ? t('organizer.createEvent.changeQr') : t('organizer.createEvent.uploadQr')}
+                        </p>
+                        <p className="text-gray-500 text-xs">PNG, JPG up to 2MB</p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Alipay QR */}
+                <div>
+                  <Label>{t('organizer.createEvent.alipayQr')}</Label>
+                  <div className="relative">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleQrFileSelect('alipay')}
+                      className="hidden"
+                      id="alipay-qr-upload"
+                    />
+                    <label
+                      htmlFor="alipay-qr-upload"
+                      className="flex items-center gap-3 p-4 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 border-dashed rounded-xl cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                    >
+                      {alipayQrPreview ? (
+                        <img src={alipayQrPreview} alt="Alipay QR" className="w-16 h-16 object-contain rounded-lg" />
+                      ) : (
+                        <div className="w-16 h-16 bg-black/5 dark:bg-white/5 rounded-lg flex items-center justify-center">
+                          <QrCode className="w-6 h-6 text-gray-500" />
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-[#000000] dark:text-white text-sm font-medium">
+                          {alipayQrPreview ? t('organizer.createEvent.changeQr') : t('organizer.createEvent.uploadQr')}
+                        </p>
+                        <p className="text-gray-500 text-xs">PNG, JPG up to 2MB</p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Payment Instructions */}
+                <div>
+                  <Label>{t('organizer.createEvent.paymentInstructionsLabel')}</Label>
+                  <TextArea
+                    value={paymentInstructions}
+                    onChange={(e) => setPaymentInstructions(e.target.value)}
+                    placeholder={t('organizer.createEvent.paymentInstructionsPlaceholder') || 'e.g. Please include your name and event name in the transfer note'}
+                    rows={3}
+                  />
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* Promoter & Referral Settings */}
+            <SectionCard className="border-purple-500/20 bg-purple-500/5">
+              <div className="flex items-center gap-2 mb-4">
+                <Share2 className="w-5 h-5 text-purple-400" />
+                <h3 className="text-[#000000] dark:text-white font-semibold text-lg">{t('organizer.createEvent.promoterSettings') || 'Promoter & Referral'}</h3>
+              </div>
+              <p className="text-gray-600 dark:text-gray-400 text-sm mb-4">
+                {t('organizer.createEvent.promoterSettingsDescription') || 'Enable promoters to sell tickets and earn commissions'}
+              </p>
+              <div className="space-y-4">
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="promoterEnabled"
+                    checked={formData.promoterEnabled}
+                    onChange={handleChange}
+                    className="mt-1 w-5 h-5 rounded border-black/20 dark:border-white/20 bg-[#f7f0be] dark:bg-white/5 text-purple-500 focus:ring-purple-500"
+                  />
+                  <div>
+                    <p className="text-[#000000] dark:text-white text-sm font-medium">{t('organizer.createEvent.enablePromoters') || 'Enable Promoter Program'}</p>
+                    <p className="text-gray-500 dark:text-gray-400 text-xs">{t('organizer.createEvent.enablePromotersDescription') || 'Allow promoters to share your event and earn commissions'}</p>
+                  </div>
+                </label>
+
+                {formData.promoterEnabled && (
+                  <>
+                    <div>
+                      <Label>{t('organizer.createEvent.commissionRate') || 'Commission Rate (%)'}</Label>
+                      <div className="relative">
+                        <Percent className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                        <Input
+                          type="number"
+                          name="commissionRate"
+                          value={formData.commissionRate}
+                          onChange={handleChange}
+                          placeholder="10"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          className="pl-12"
+                        />
+                      </div>
+                      <p className="text-gray-500 text-xs mt-1">Percentage promoters earn per ticket sale</p>
+                    </div>
+                    <div>
+                      <Label>{t('organizer.createEvent.discountPercent') || 'Referral Discount (%)'}</Label>
+                      <div className="relative">
+                        <Percent className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                        <Input
+                          type="number"
+                          name="discountPercent"
+                          value={formData.discountPercent}
+                          onChange={handleChange}
+                          placeholder="5"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          className="pl-12"
+                        />
+                      </div>
+                      <p className="text-gray-500 text-xs mt-1">Discount buyers get when using a referral code</p>
+                    </div>
+                    <div>
+                      <Label>{t('organizer.createEvent.maxDiscountAmount') || 'Max Discount Amount'}</Label>
+                      <div className="relative">
+                        <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                        <Input
+                          type="number"
+                          name="maxDiscountAmount"
+                          value={formData.maxDiscountAmount}
+                          onChange={handleChange}
+                          placeholder="Optional cap"
+                          min="0"
+                          step="0.01"
+                          className="pl-12"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </SectionCard>
+
+            {/* Mobile / Bottom Save Actions */}
+            <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-[#fffacd] dark:bg-[#111111] p-4 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard/business/events')}
+                disabled={isSubmitting}
+                className="flex-1 min-h-12 rounded-xl border border-black/15 dark:border-white/15 text-sm font-semibold text-[#000000] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+                className="flex-[1.5] min-h-12 rounded-xl bg-[#b81104] text-[#000000] text-sm font-bold hover:bg-[#960e03] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {t('organizer.manageEvents.saving')}
+                  </>
+                ) : (
+                  t('organizer.manageEvents.saveChanges')
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Success Modal */}
+      {showSuccessModal && currentEvent && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-[#fffacd] dark:bg-[#111111] border border-black/10 dark:border-white/10 rounded-2xl max-w-md w-full p-6 shadow-2xl"
+          >
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-[#b81104]/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Check className="w-8 h-8 text-[#b81104]" />
+              </div>
+              <h2 className="text-2xl font-bold text-[#000000] dark:text-white mb-1">{t('organizer.manageEvents.updateSuccess')}</h2>
+              <p className="text-gray-600 dark:text-gray-400 text-sm">{t('organizer.createEvent.eventCreatedDesc')}</p>
+            </div>
+
+            {/* Event Preview */}
+            <div className="rounded-xl overflow-hidden border border-black/10 dark:border-white/10 mb-6 bg-[#f7f0be] dark:bg-transparent">
+              {currentEvent.flyer_image ? (
+                <img
+                  src={currentEvent.flyer_image}
+                  alt=""
+                  className="w-full h-40 object-cover"
+                />
+              ) : (
+                <div className="w-full h-40 bg-black/5 dark:bg-white/5 flex items-center justify-center">
+                  <ImageIcon className="w-10 h-10 text-black/20 dark:text-white/20" />
+                </div>
+              )}
+              <div className="p-4">
+                <h3 className="text-[#000000] dark:text-white font-semibold line-clamp-1">{currentEvent.title}</h3>
+              </div>
+            </div>
+
+            {/* QR Code */}
+            {currentEvent.qr_code && (
+              <div className="mb-6 text-center">
+                <p className="text-gray-500 dark:text-gray-400 text-sm mb-3">{t('organizer.createEvent.shareEvent')}</p>
+                <div className="bg-[#fffacd] rounded-xl p-4 inline-block border border-black/10">
+                  <img src={currentEvent.qr_code} alt="QR" className="w-40 h-40" />
+                </div>
+              </div>
+            )}
+
+            {/* Share Link */}
+            <div className="mb-6">
+              <label className="block text-gray-700 dark:text-gray-400 text-sm mb-2">{t('organizer.createEvent.eventLink')}</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={currentEvent.share_url || `${WEB_ORIGIN}/events/${currentEvent.id}`}
+                  className="flex-1 px-4 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white text-sm"
+                />
+                <button
+                  onClick={() => {
+                    const url = currentEvent.share_url || `${WEB_ORIGIN}/events/${currentEvent.id}`;
+                    navigator.clipboard.writeText(url);
+                    setLinkCopied(true);
+                    toast.success(t('organizer.createEvent.linkCopied'));
+                    setTimeout(() => setLinkCopied(false), 2000);
+                  }}
+                  className="px-4 py-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors flex items-center gap-2"
+                >
+                  {linkCopied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                  {t('organizer.createEvent.copyLink')}
+                </button>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="space-y-3">
+              {currentEvent.qr_code && (
+                <a
+                  href={currentEvent.qr_code}
+                  download={`event-${currentEvent.id}-qr.png`}
+                  className="w-full py-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-[#000000] dark:text-white rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors flex items-center justify-center gap-2 font-medium"
+                >
+                  <QrCode className="w-4 h-4" />
+                  {t('organizer.createEvent.downloadQrCode')}
+                </a>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => {
+                    setShowSuccessModal(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="py-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-[#000000] dark:text-white rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors font-medium"
+                >
+                  {t('organizer.createEvent.createAnotherEvent')}
+                </button>
+                <button
+                  onClick={() => navigate('/dashboard/business/events')}
+                  className="py-3 bg-[#000000] dark:bg-[#b81104] text-[#b81104] dark:text-black rounded-lg hover:bg-black dark:hover:bg-[#960e03] transition-colors font-semibold shadow-xs"
+                >
+                  {t('organizer.createEvent.goToMyEvents')}
+                </button>
+              </div>
+              <button
+                onClick={() => navigate(`/events/${currentEvent.id}`)}
+                className="w-full py-3 text-gray-500 dark:text-gray-400 hover:text-[#000000] dark:hover:text-white transition-colors text-sm"
+              >
+                {t('organizer.createEvent.viewEvent')}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default EditEvent;

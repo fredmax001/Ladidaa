@@ -1,0 +1,98 @@
+{
+  "nav": {
+    "home": "Om",
+    "getApp": "Gɛt di Ap",
+    "events": "Ivɛnt dɛn",
+    "discovery": "Fɛn Plɛs",
+    "food": "It",
+    "recaps": "Rikɛp dɛn",
+    "about": "Bɔt Wi",
+    "contact": "Kɔntakt",
+    "login": "Lɔgin",
+    "signIn": "Lɔgin",
+    "logout": "Kɔmɔt",
+    "dashboard": "Dashbɔd",
+    "settings": "Sɛtin dɛn",
+    "profile": "Profayl",
+    "myTickets": "Mi Tikɛt dɛn",
+    "favorites": "Fevɔrit dɛn",
+    "user": "Yuza",
+    "loggedOutSuccessfully": "Yu dɔn kɔmɔt fayn"
+  },
+  "home": {
+    "greetingMorning": "Mɔnin",
+    "greetingAfternoon": "Aftənun",
+    "greetingEvening": "Ivnin",
+    "headlineFind": "FƐN YU NƐKS",
+    "headlineExperience": "VAYB",
+    "brand": {
+      "heroBadge": "Ladidaa Mobayl Ap & Patna Pɔtal",
+      "heroTagline": "Layf na Enjɔymɛnt",
+      "downloadApp": "Gɛt di Ap",
+      "partnerLogin": "Lɔgin"
+    }
+  },
+  "auth": {
+    "login": {
+      "title": "Wɛlkɔm Bak",
+      "subtitle": "Lɔgin fɔ kɔntinyu na Ladidaa",
+      "emailLabel": "Imel Adrɛs",
+      "emailPlaceholder": "Rayt yu imel",
+      "passwordLabel": "Paswɔd",
+      "passwordPlaceholder": "Rayt yu paswɔd",
+      "forgotPasswordLink": "Yu fɔgɛt paswɔd?",
+      "signIn": "Lɔgin",
+      "signingIn": "Dɛn de lɔgin...",
+      "orContinueWith": "Ɔ kɔntinyu wit",
+      "googleSignIn": "Lɔgin wit Google",
+      "noAccountText": "Yu nɔ gɛt akɔnt?",
+      "signUpLink": "Rɛjista",
+      "welcomeBack": "Wɛlkɔm bak!",
+      "loginSuccessful": "Yu dɔn lɔgin fayn"
+    }
+  },
+  "download": {
+    "title": "Gɛt di Ladidaa Ap",
+    "subtitle": "Ivɛnt dɛn, tikɛt dɛn, ɛn naytlayf na yu pɔkɛt.",
+    "android": {
+      "title": "Android Ap",
+      "button": "Dawnlod APK fɔ Android"
+    },
+    "ios": {
+      "title": "iPhone ɛn iPad (Wɛb Ap)",
+      "hint": "Put Ladidaa na yu om skrin. Yu nɔ nid App Store."
+    }
+  },
+  "footer": {
+    "discover": {
+      "title": "Fɛn",
+      "events": "Ivɛnt dɛn",
+      "artists": "Atis & DJ dɛn",
+      "cityGuide": "Siti Gayd",
+      "food": "It",
+      "recaps": "Rikɛp dɛn",
+      "community": "Kɔmyuniti"
+    },
+    "company": {
+      "title": "Kɔmpini",
+      "aboutUs": "Bɔt Wi",
+      "getApp": "Gɛt di Ap",
+      "careers": "Wok dɛn",
+      "press": "Nyus",
+      "contact": "Kɔntakt"
+    },
+    "support": {
+      "title": "Sɔpɔt & Lɔ",
+      "helpCenter": "Ɛlp Sɛnta",
+      "terms": "Tɛms dɛn",
+      "privacy": "Prayvɛsi Pɔlisi"
+    }
+  },
+  "kit": {
+    "language": {
+      "title": "Langwej",
+      "subtitle": "Pik di langwej we yu want na Ladidaa",
+      "saveFailed": "Wi nɔ ebul sev yu langwej"
+    }
+  }
+}

@@ -1,0 +1,867 @@
+import { useEffect, useState, lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+
+import { Toaster } from 'sonner';
+import { Capacitor } from '@capacitor/core';
+import { chinaCities } from './data/constants';
+import { captureUtmParams } from './lib/utm';
+import { useAuthStore } from './store/authStore';
+import { useThemeStore } from './store/themeStore';
+
+import Onboarding, { ONBOARDING_COMPLETED_KEY } from './pages/intro/Onboarding';
+
+// Layouts - Unified System
+import MainLayout from './layouts/MainLayout';
+import AuthLayout from './layouts/AuthLayout';
+import ResponsiveLayout from './layouts/ResponsiveLayout';
+import AdminLayout from './pages/admin/AdminLayout';
+
+// Public Pages (eager - strictly core tab entry points for fastest cold start)
+import Home from './pages/Home';
+import Events from './pages/Events';
+import CityGuide from './pages/CityGuide';
+import NotFound from './pages/NotFound';
+
+// Auth Entry Pages (eager)
+import Login from './pages/auth/Login';
+import Register from './pages/auth/Register';
+
+// Secondary Public & Detail Pages (lazy-loaded to cut initial bundle evaluation by >55%)
+const EventDetail = lazy(() => import('./pages/EventDetail'));
+const Artists = lazy(() => import('./pages/Artists'));
+const ArtistDetail = lazy(() => import('./pages/ArtistDetail'));
+const Vendors = lazy(() => import('./pages/Vendors'));
+const VendorDetail = lazy(() => import('./pages/VendorDetail'));
+const PublicProfile = lazy(() => import('./pages/PublicProfile'));
+const Food = lazy(() => import('./pages/Food'));
+const Community = lazy(() => import('./pages/Community'));
+const About = lazy(() => import('./pages/About'));
+const Contact = lazy(() => import('./pages/Contact'));
+const Download = lazy(() => import('./pages/Download'));
+const Scan = lazy(() => import('./pages/Scan'));
+const OnSiteTools = lazy(() => import('./pages/OnSiteTools'));
+const CheckedInGuests = lazy(() => import('./pages/CheckedInGuests'));
+
+// Secondary Auth Pages (lazy-loaded)
+const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
+const VerifyOTP = lazy(() => import('./pages/auth/VerifyOTP'));
+const EmailVerification = lazy(() => import('./pages/auth/EmailVerification'));
+
+// Components
+import LoadingScreen from './components/LoadingScreen';
+import GlobalAudioPlayer from './components/ui/GlobalAudioPlayer';
+import ProtectedRoute from './components/ProtectedRoute';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1';
+import ErrorBoundary from './components/ErrorBoundary';
+import PWAInstallPrompt from './components/PWAInstallPrompt';
+import AndroidAppPrompt from './components/AndroidAppPrompt';
+import CookieConsent from './components/CookieConsent';
+import { MobileViewportManager } from './hooks/useMobileViewport';
+import { NavigationScrollManager, resetAllScrollContainers } from './components/NavigationScrollManager';
+import LiveNotificationBridge from './components/notifications/LiveNotificationBridge';
+import UploadProgressHUD from './components/notifications/UploadProgressHUD';
+import NativeProductTour from './components/onboarding/NativeProductTour';
+import { isNativeMobileApp, isPWAInstalled } from './lib/platform';
+import { useIsMobile } from './hooks/use-mobile';
+
+// ── Lazy-loaded pages (code-split by route) ──
+
+// Legal Pages
+const Press = lazy(() => import('./pages/Press'));
+const BeatzOfAfrikaRecap = lazy(() => import('./pages/BeatzOfAfrikaRecap'));
+const Recaps = lazy(() => import('./pages/Recaps'));
+const Careers = lazy(() => import('./pages/Careers'));
+const Help = lazy(() => import('./pages/Help'));
+const Terms = lazy(() => import('./pages/Terms'));
+const Privacy = lazy(() => import('./pages/Privacy'));
+const RefundPolicy = lazy(() => import('./pages/RefundPolicy'));
+const UserAgreement = lazy(() => import('./pages/UserAgreement'));
+const OrganizerAgreement = lazy(() => import('./pages/OrganizerAgreement'));
+const CrossBorderConsent = lazy(() => import('./pages/CrossBorderConsent'));
+const VerificationPolicy = lazy(() => import('./pages/VerificationPolicy'));
+const Validate = lazy(() => import('./pages/Validate'));
+
+// User Dashboard
+const Profile = lazy(() => import('./pages/user/Profile'));
+const Tickets = lazy(() => import('./pages/user/Tickets'));
+const TicketReceipt = lazy(() => import('./pages/user/TicketReceipt'));
+const TableBookings = lazy(() => import('./pages/user/TableBookings'));
+const Favorites = lazy(() => import('./pages/user/Favorites'));
+const Followers = lazy(() => import('./pages/user/Followers'));
+const Settings = lazy(() => import('./pages/user/Settings'));
+const EditProfile = lazy(() => import('./pages/user/EditProfile'));
+const GetVerified = lazy(() => import('./pages/user/GetVerified'));
+const PointsPage = lazy(() => import('./pages/user/Points'));
+const NotificationsPage = lazy(() => import('./pages/Notifications'));
+const NotificationDetailPage = lazy(() => import('./pages/NotificationDetail'));
+const ReelsPage = lazy(() => import('./pages/Reels'));
+const NotificationSettings = lazy(() => import('./pages/user/NotificationSettings'));
+const SecuritySettings = lazy(() => import('./pages/user/SecuritySettings'));
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
+const LanguageSettings = lazy(() => import('./pages/user/LanguageSettings'));
+const InviteFriends = lazy(() => import('./pages/user/InviteFriends'));
+const UserDashboard = lazy(() => import('./pages/user/Dashboard'));
+
+// Business Dashboard
+const BusinessDashboard = lazy(() => import('./pages/business/Dashboard'));
+const BusinessStaff = lazy(() => import('./pages/business/Staff'));
+const BusinessFollowers = lazy(() => import('./pages/business/Followers'));
+const BusinessPayouts = lazy(() => import('./pages/business/Payouts'));
+const BusinessPromoters = lazy(() => import('./pages/business/Promoters'));
+const BusinessProfile = lazy(() => import('./pages/business/Profile'));
+const BusinessGallery = lazy(() => import('./pages/business/Gallery'));
+const BusinessCommunity = lazy(() => import('./pages/business/Community'));
+const BusinessTableReservations = lazy(() => import('./pages/business/TableReservations'));
+const BusinessTicketOrders = lazy(() => import('./pages/business/TicketOrders'));
+const BusinessFinanceWorkspace = lazy(() => import('./pages/business/FinanceWorkspace'));
+
+// Vendor Dashboard
+const VendorDashboard = lazy(() => import('./pages/vendor/Dashboard'));
+const VendorProducts = lazy(() => import('./pages/vendor/Products'));
+const VendorOrders = lazy(() => import('./pages/vendor/Orders'));
+const VendorEvents = lazy(() => import('./pages/vendor/Events'));
+const VendorEarnings = lazy(() => import('./pages/vendor/Earnings'));
+const VendorProfile = lazy(() => import('./pages/vendor/Profile'));
+const VendorCommunity = lazy(() => import('./pages/vendor/Community'));
+const VendorPaymentSettings = lazy(() => import('./pages/vendor/PaymentSettings'));
+const VendorMenuImport = lazy(() => import('./pages/vendor/MenuImport'));
+const VendorAnalytics = lazy(() => import('./pages/vendor/Analytics'));
+
+// Artist Dashboard
+const ArtistDashboard = lazy(() => import('./pages/artist/Dashboard'));
+const ArtistBookings = lazy(() => import('./pages/artist/Bookings'));
+const ArtistPerformances = lazy(() => import('./pages/artist/Performances'));
+const ArtistAnalytics = lazy(() => import('./pages/artist/Analytics'));
+const ArtistRecaps = lazy(() => import('./pages/artist/Recaps'));
+const ArtistCommunity = lazy(() => import('./pages/artist/Community'));
+const ArtistMessages = lazy(() => import('./pages/artist/Messages'));
+
+// Organizer Pages
+const CreateEvent = lazy(() => import('./pages/organizer/CreateEvent'));
+const EditEvent = lazy(() => import('./pages/organizer/EditEvent'));
+const ManageEvents = lazy(() => import('./pages/organizer/ManageEvents'));
+const EventPromoters = lazy(() => import('./pages/organizer/EventPromoters'));
+const Analytics = lazy(() => import('./pages/business/Analytics'));
+const OrganizerRecaps = lazy(() => import('./pages/organizer/Recaps'));
+
+// Admin Pages
+const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
+const AdminDashboard = lazy(() => import('./pages/admin/DashboardOverview'));
+const ManageUsers = lazy(() => import('./pages/admin/ManageUsers'));
+const ManageArtists = lazy(() => import('./pages/admin/ManageArtists'));
+const ManageVendors = lazy(() => import('./pages/admin/ManageVendors'));
+const ManageBusinesses = lazy(() => import('./pages/admin/ManageBusinesses'));
+const AdminManageEvents = lazy(() => import('./pages/admin/ManageEvents'));
+const ManageBookings = lazy(() => import('./pages/admin/ManageBookings'));
+const ManageRecaps = lazy(() => import('./pages/admin/ManageRecaps'));
+const FinancialControl = lazy(() => import('./pages/admin/FinancialControl'));
+const CommissionManagement = lazy(() => import('./pages/admin/CommissionManagement'));
+const PaymentManagement = lazy(() => import('./pages/admin/PaymentManagement'));
+const TicketTransactions = lazy(() => import('./pages/admin/TicketTransactions'));
+const OrganizerSettlements = lazy(() => import('./pages/admin/OrganizerSettlements'));
+const WithdrawalRequests = lazy(() => import('./pages/admin/WithdrawalRequests'));
+const ReportsModeration = lazy(() => import('./pages/admin/ReportsModeration'));
+const CMSContent = lazy(() => import('./pages/admin/CMSContent'));
+const IntroScreen = lazy(() => import('./pages/admin/IntroScreen'));
+const NotificationCenter = lazy(() => import('./pages/admin/NotificationCenter'));
+const RolePermissions = lazy(() => import('./pages/admin/RolePermissions'));
+const SystemSettings = lazy(() => import('./pages/admin/SystemSettings'));
+const SecurityLogs = lazy(() => import('./pages/admin/SecurityLogs'));
+const APIIntegrations = lazy(() => import('./pages/admin/APIIntegrations'));
+const AdsManager = lazy(() => import('./pages/admin/AdsManager'));
+const AdminSubscriptions = lazy(() => import('./pages/admin/AdminSubscriptions'));
+const PlatformAnalytics = lazy(() => import('./pages/admin/Analytics'));
+const VerificationCenter = lazy(() => import('./pages/admin/VerificationCenter'));
+const CommunityMetrics = lazy(() => import('./pages/admin/CommunityMetrics'));
+const ManageCommunitySections = lazy(() => import('./pages/admin/ManageCommunitySections'));
+const ManageCommunityPosts = lazy(() => import('./pages/admin/ManageCommunityPosts'));
+const ManageCommunityComments = lazy(() => import('./pages/admin/ManageCommunityComments'));
+
+// Payment & Subscriptions
+const Subscriptions = lazy(() => import('./pages/Subscriptions'));
+// const Assistant = lazy(() => import('./pages/Assistant')); // SIA temporarily removed
+const Checkout = lazy(() => import('./pages/payment/Checkout'));
+const PaymentSuccess = lazy(() => import('./pages/payment/PaymentSuccess'));
+const Cart = lazy(() => import('./pages/Cart'));
+
+// Vendor marketplace (user-facing ordering flow)
+const VendorStore = lazy(() => import('./pages/VendorStore'));
+const ProductCheckout = lazy(() => import('./pages/ProductCheckout'));
+const MyOrders = lazy(() => import('./pages/user/MyOrders'));
+const OrderTracking = lazy(() => import('./pages/user/OrderTracking'));
+
+// Simple inline fallback while lazy chunks load.
+// Ensures scroll is reset cleanly right after a lazy route finishes hydrating.
+const PageLoader = () => {
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && !window.location.hash) {
+        window.requestAnimationFrame(() => resetAllScrollContainers(0));
+      }
+    };
+  }, []);
+
+  return (
+    <div className="min-h-[60dvh] w-full bg-[#fffacd] dark:bg-[#000000] flex items-center justify-center flex-1">
+      <div className="w-8 h-8 border-2 border-[#b81104] border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+};
+
+const isNativeApp = () => isNativeMobileApp();
+
+// Root route handler:
+// Onboarding is exclusively for native mobile apps (iOS & Android).
+// Web, Mobile Web, and PWA land directly on Home with zero onboarding changes.
+const RootEntry = () => {
+  const { isAuthenticated } = useAuthStore();
+  const isApp = isNativeApp();
+  const hasCompletedOnboarding = localStorage.getItem(ONBOARDING_COMPLETED_KEY) === 'true';
+
+  // First-time unauthenticated user on native iOS / Android App:
+  if (isApp && !hasCompletedOnboarding && !isAuthenticated) {
+    return <Navigate to="/onboarding" replace />;
+  }
+
+  // Web, Mobile Web, PWA, and returning App users browse Home directly
+  return <Home />;
+};
+
+const OnboardingGuard = () => {
+  // Strictly native iOS & Android apps ONLY — never expose on web or PWA
+  if (!isNativeApp()) {
+    return <Navigate to="/" replace />;
+  }
+  return <Onboarding />;
+};
+
+/**
+ * Consumer/attendee browsing (events, artists, food, recaps, tickets, cart)
+ * lives exclusively on Mobile / PWA / Native Apps.
+ * Desktop web visitors are redirected to /download to get the app.
+ */
+const DesktopWebConsumerGuard = ({ children }: { children: React.ReactNode }) => {
+  const isMobile = useIsMobile();
+  const isDesktopWeb = !isMobile && !isNativeMobileApp() && !isPWAInstalled();
+  if (isDesktopWeb) {
+    return <Navigate to="/download" replace />;
+  }
+  return <>{children}</>;
+};
+
+/**
+ * Hard isolation boundary for authenticated Admin / Super Admin sessions:
+ * Admins operate exclusively inside /admin/* and are immediately returned
+ * to /admin if they hit any public website, settings, checkout, or consumer route.
+ */
+const AdminSessionIsolationGuard = () => {
+  const { isAuthenticated, isAdmin } = useAuthStore();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin()) return;
+    const p = location.pathname;
+    if (!p.startsWith('/admin') || p === '/admin/login') {
+      navigate('/admin', { replace: true });
+    }
+  }, [isAuthenticated, isAdmin, location.pathname, navigate]);
+
+  return null;
+};
+
+function App() {
+  const isApp = isNativeApp();
+  const [isLoading, setIsLoading] = useState(isApp);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [introScreen, setIntroScreen] = useState<{ enabled?: boolean; logo_url?: string; title?: string; tagline?: string } | null>(null);
+  const initialize = useAuthStore((state) => state.initialize);
+  const profile = useAuthStore((state) => state.profile);
+  const initTheme = useThemeStore((state) => state.initTheme);
+
+  useEffect(() => {
+    // Initialize theme system
+    initTheme();
+
+    // Capture UTM tracking parameters from URL
+    captureUtmParams();
+
+    // Initialize auth state
+    initialize();
+
+    // Fetch admin-configured intro/splash screen content (with 2s timeout guard)
+    const introCtrl = new AbortController();
+    const introTimeout = setTimeout(() => introCtrl.abort(), 2000);
+    fetch(`${API_BASE_URL}/system/intro-screen`, { signal: introCtrl.signal })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        clearTimeout(introTimeout);
+        setIntroScreen(data || {});
+      })
+      .catch(() => {
+        clearTimeout(introTimeout);
+        setIntroScreen({});
+      });
+
+    const checkMaintenance = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const statusCtrl = new AbortController();
+      const statusTimeout = setTimeout(() => statusCtrl.abort(), 2000);
+      fetch(`${API_BASE_URL}/system/status`, { signal: statusCtrl.signal })
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          clearTimeout(statusTimeout);
+          setMaintenanceMode(!!(data && data.maintenance_mode));
+        })
+        .catch(() => {
+          clearTimeout(statusTimeout);
+          // Silent fail - don't block app if status endpoint is unreachable
+        });
+    };
+
+    // Check maintenance mode immediately
+    checkMaintenance();
+
+    // Re-check when window regains focus (important for mobile)
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        checkMaintenance();
+      }
+    };
+
+    // Re-check periodically (every 30s) to catch toggles while app is open
+    const interval = setInterval(checkMaintenance, 30000);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', checkMaintenance);
+
+    // Safety fallback timer for animated intro if onFinish does not fire
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+    }, 6000);
+
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', checkMaintenance);
+    };
+  }, [initialize]);
+
+  // Skip the intro screen entirely when an admin has disabled it
+  useEffect(() => {
+    if (introScreen && introScreen.enabled === false) {
+      setIsLoading(false);
+    }
+  }, [introScreen]);
+
+  const isAdminUser = profile?.role_type === 'admin' || profile?.role_type === 'super_admin' || profile?.role === 'admin' || profile?.role === 'super_admin';
+
+  if (maintenanceMode && !isAdminUser) {
+    return (
+      <div className="min-h-dvh bg-[#000000] flex items-center justify-center px-4">
+        <div className="text-center max-w-md">
+          <div className="w-20 h-20 bg-[#b81104]/10 rounded-full flex items-center justify-center mx-auto mb-6">
+            <svg className="w-10 h-10 text-[#b81104]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <h1 className="text-3xl font-bold text-white mb-4">Under Maintenance</h1>
+          <p className="text-gray-400 mb-8">We are currently performing scheduled maintenance. Please check back soon.</p>
+          <button
+            onClick={() => window.location.reload()}
+            className="px-6 py-3 bg-[#b81104] text-[#fffacd] font-bold rounded-lg hover:bg-[#960e03] transition-colors"
+          >
+            Refresh Page
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ErrorBoundary>
+    <MobileViewportManager />
+    {/* Native splash screen renders as an overlay while Router mounts and prefetches Home data in parallel */}
+    {isLoading && isNativeApp() && (
+      <LoadingScreen settings={introScreen} onFinish={() => setIsLoading(false)} />
+    )}
+    <Router>
+      <AdminSessionIsolationGuard />
+      <NavigationScrollManager />
+      <LiveNotificationBridge />
+      <UploadProgressHUD />
+      <NativeProductTour />
+      <GlobalAudioPlayer />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: '#111111',
+            color: '#fffacd',
+            border: '1px solid rgba(184, 17, 4, 0.3)',
+            zIndex: 110,
+          },
+        }}
+      />
+      <Suspense fallback={<PageLoader />}>
+      <Routes>
+          {/* Onboarding Flow (Native Apps Only) */}
+          <Route path="/onboarding" element={<OnboardingGuard />} />
+
+          {/* Public & Simulator-Accessible Routes */}
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<RootEntry />} />
+            <Route path="/notifications" element={<Suspense fallback={<PageLoader />}><NotificationsPage /></Suspense>} />
+            <Route path="/notifications/:id" element={<Suspense fallback={<PageLoader />}><NotificationDetailPage /></Suspense>} />
+            <Route path="/points" element={<Suspense fallback={<PageLoader />}><PointsPage /></Suspense>} />
+            <Route path="/get-verified" element={<Suspense fallback={<PageLoader />}><GetVerified /></Suspense>} />
+            <Route path="/profile" element={<Suspense fallback={<PageLoader />}><Profile /></Suspense>} />
+            <Route path="/profile/edit" element={<Suspense fallback={<PageLoader />}><EditProfile /></Suspense>} />
+            <Route path="/favorites" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Favorites /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
+            <Route path="/settings/notifications" element={<Suspense fallback={<PageLoader />}><NotificationSettings /></Suspense>} />
+            <Route path="/settings/security" element={<Suspense fallback={<PageLoader />}><SecuritySettings /></Suspense>} />
+            <Route path="/settings/language" element={<Suspense fallback={<PageLoader />}><LanguageSettings /></Suspense>} />
+            <Route path="/settings/invite" element={<Suspense fallback={<PageLoader />}><InviteFriends /></Suspense>} />
+            <Route path="/events" element={<DesktopWebConsumerGuard><Events /></DesktopWebConsumerGuard>} />
+            <Route path="/events/:id" element={<DesktopWebConsumerGuard><EventDetail /></DesktopWebConsumerGuard>} />
+            <Route path="/artists" element={<DesktopWebConsumerGuard><Artists /></DesktopWebConsumerGuard>} />
+            <Route path="/artists/:id" element={<DesktopWebConsumerGuard><ArtistDetail /></DesktopWebConsumerGuard>} />
+            <Route path="/vendors" element={<Navigate to="/discovery" replace />} />
+            <Route path="/vendors/:id" element={<Navigate to="/discovery" replace />} />
+            <Route path="/profiles/:id" element={<PublicProfile />} />
+            <Route path="/organizers/:id" element={<PublicProfile />} />
+            <Route path="/business/:id" element={<PublicProfile />} />
+            <Route path="/venues/:id" element={<PublicProfile />} />
+            <Route path="/city-guide" element={<DesktopWebConsumerGuard><CityGuide /></DesktopWebConsumerGuard>} />
+            <Route path="/discovery" element={<DesktopWebConsumerGuard><CityGuide /></DesktopWebConsumerGuard>} />
+            <Route path="/recaps" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Recaps /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/food" element={<Navigate to="/discovery" replace />} />
+            <Route path="/community" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Recaps /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/reels" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Recaps /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/about" element={<About />} />
+            <Route path="/download" element={<Download />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/press" element={<Suspense fallback={<PageLoader />}><Press /></Suspense>} />
+            <Route path="/news/beatz-of-afrika-2026-shanghai-recap" element={<Suspense fallback={<PageLoader />}><BeatzOfAfrikaRecap /></Suspense>} />
+            <Route path="/careers" element={<Suspense fallback={<PageLoader />}><Careers /></Suspense>} />
+            <Route path="/help" element={<Suspense fallback={<PageLoader />}><Help /></Suspense>} />
+            <Route path="/unsubscribe" element={<Suspense fallback={<PageLoader />}><Unsubscribe /></Suspense>} />
+            <Route path="/terms" element={<Suspense fallback={<PageLoader />}><Terms /></Suspense>} />
+            <Route path="/privacy" element={<Suspense fallback={<PageLoader />}><Privacy /></Suspense>} />
+            <Route path="/refund-policy" element={<Suspense fallback={<PageLoader />}><RefundPolicy /></Suspense>} />
+            <Route path="/user-agreement" element={<Suspense fallback={<PageLoader />}><UserAgreement /></Suspense>} />
+            <Route path="/organizer-agreement" element={<Suspense fallback={<PageLoader />}><OrganizerAgreement /></Suspense>} />
+            <Route path="/cross-border-consent" element={<Suspense fallback={<PageLoader />}><CrossBorderConsent /></Suspense>} />
+            <Route path="/verification-policy" element={<Suspense fallback={<PageLoader />}><VerificationPolicy /></Suspense>} />
+            <Route path="/cart" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Cart /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/vendor-store/:vendorId" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><VendorStore /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/checkout/vendor/:vendorId" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><ProductCheckout /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/orders" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><MyOrders /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/orders/:orderId" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><OrderTracking /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/checkout/:eventId" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Checkout /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/tickets" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><Tickets /></Suspense></DesktopWebConsumerGuard>} />
+            <Route path="/tickets/receipt/:orderId" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><TicketReceipt /></Suspense></DesktopWebConsumerGuard>} />
+            {/* <Route path="/assistant" element={<Suspense fallback={<PageLoader />}><Assistant /></Suspense>} /> */}
+          </Route>
+
+          {/* Standalone Public Staff & Tool Routes (No platform login required) */}
+          <Route path="/on-site-tools" element={<OnSiteTools />} />
+          <Route path="/on-site-tools/guests" element={<CheckedInGuests />} />
+          <Route path="/scan" element={<Scan />} />
+          <Route path="/validate/:token" element={<Suspense fallback={<PageLoader />}><Validate /></Suspense>} />
+
+          {/* Dedicated Hardened Admin Login Portal */}
+          <Route path="/admin/login" element={<Suspense fallback={<PageLoader />}><AdminLogin /></Suspense>} />
+
+          {/* Auth Routes */}
+          <Route element={<AuthLayout />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/verify-otp" element={<Navigate to="/login" replace />} />
+            <Route path="/verify-email" element={<EmailVerification />} />
+          </Route>
+
+          {/* Protected User Routes - Public Layout */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<MainLayout />}>
+              <Route path="/dashboard" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><UserDashboard /></Suspense></DesktopWebConsumerGuard>} />
+              <Route path="/dashboard/user" element={<DesktopWebConsumerGuard><Suspense fallback={<PageLoader />}><UserDashboard /></Suspense></DesktopWebConsumerGuard>} />
+              <Route path="/table-bookings" element={<Suspense fallback={<PageLoader />}><TableBookings /></Suspense>} />
+              <Route path="/followers" element={<Suspense fallback={<PageLoader />}><Followers /></Suspense>} />
+              <Route path="/payment/success" element={<Suspense fallback={<PageLoader />}><PaymentSuccess /></Suspense>} />
+            </Route>
+
+            {/* Dashboard Routes - Auto-switch between Mobile and Desktop layouts */}
+
+            {/* Business Routes */}
+            <Route path="/dashboard/business" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessDashboard /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/create-event" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><CreateEvent /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/events" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ManageEvents /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/events/:id/edit" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><EditEvent /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/events/:id/promoters" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><EventPromoters /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/promoters" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessPromoters /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/analytics" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><Analytics /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/staff" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessStaff /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/followers" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessFollowers /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/payouts" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessPayouts /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/profile" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessProfile /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/gallery" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessGallery /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/recaps" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><OrganizerRecaps /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/tables" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessTableReservations /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/ticket-orders" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessTicketOrders /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/finance" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessFinanceWorkspace /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/business/community" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><BusinessCommunity /></Suspense>
+              </ResponsiveLayout>
+            } />
+
+            {/* Vendor Routes */}
+            <Route path="/dashboard/vendor" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorDashboard /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/products" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorProducts /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/orders" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorOrders /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/events" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorEvents /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/earnings" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorEarnings /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/profile" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorProfile /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/community" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorCommunity /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/messages" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistMessages /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/payment-settings" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorPaymentSettings /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/menu-import" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorMenuImport /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/vendor/analytics" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><VendorAnalytics /></Suspense>
+              </ResponsiveLayout>
+            } />
+
+            {/* Artist Routes */}
+            <Route path="/dashboard/artist" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistDashboard /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/artist/bookings" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistBookings /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/artist/messages" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistMessages /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/artist/performances" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistPerformances /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/artist/analytics" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistAnalytics /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/artist/recaps" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistRecaps /></Suspense>
+              </ResponsiveLayout>
+            } />
+            <Route path="/dashboard/artist/community" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><ArtistCommunity /></Suspense>
+              </ResponsiveLayout>
+            } />
+
+            {/* Subscription Route */}
+            <Route path="/subscriptions" element={
+              <ResponsiveLayout>
+                <Suspense fallback={<PageLoader />}><Subscriptions /></Suspense>
+              </ResponsiveLayout>
+            } />
+
+            {/* Admin Routes */}
+            <Route path="/admin" element={
+              <ErrorBoundary>
+                <AdminLayout>
+                  <Suspense fallback={<PageLoader />}><AdminDashboard /></Suspense>
+                </AdminLayout>
+              </ErrorBoundary>
+            } />
+            <Route path="/admin/analytics" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><PlatformAnalytics /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/users" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageUsers /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/artists" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageArtists /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/vendors" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageVendors /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/businesses" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageBusinesses /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/events" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><AdminManageEvents /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/bookings" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageBookings /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/financial" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><FinancialControl /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/commissions" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><CommissionManagement /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/payments" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><PaymentManagement /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/transactions" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><TicketTransactions /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/settlements" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><OrganizerSettlements /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/withdrawals" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><WithdrawalRequests /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/reports" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ReportsModeration /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/recaps" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageRecaps /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/cms" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><CMSContent /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/intro-screen" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><IntroScreen /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/notifications" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><NotificationCenter /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/roles" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><RolePermissions /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/settings" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><SystemSettings /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/logs" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><SecurityLogs /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/api" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><APIIntegrations /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/ads" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><AdsManager /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/subscriptions" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><AdminSubscriptions /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/verification-center" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><VerificationCenter /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/community" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><CommunityMetrics /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/community/sections" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageCommunitySections /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/community/posts" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageCommunityPosts /></Suspense>
+              </AdminLayout>
+            } />
+            <Route path="/admin/community/comments" element={
+              <AdminLayout>
+                <Suspense fallback={<PageLoader />}><ManageCommunityComments /></Suspense>
+              </AdminLayout>
+            } />
+
+            {/* Legacy & alias redirects */}
+            <Route path="/admin/dashboard" element={<Navigate to="/admin" replace />} />
+            <Route path="/admin/finance" element={<Navigate to="/admin/financial" replace />} />
+            <Route path="/admin/payments" element={<Navigate to="/admin/financial" replace />} />
+          </Route>
+
+          {/* Quick alias redirects */}
+          <Route path="/finance" element={<Navigate to="/admin/financial" replace />} />
+          <Route path="/financial" element={<Navigate to="/admin/financial" replace />} />
+
+          {/* Fallback */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+      <PWAInstallPrompt />
+      <AndroidAppPrompt />
+      <CookieConsent />
+    </Router>
+    </ErrorBoundary>
+  );
+}
+
+export default App;

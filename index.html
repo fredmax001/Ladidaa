@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+
+    <!-- ── Primary identity, must match OAuth consent screen app name exactly ── -->
+    <title>Ladidaa | Events, DJs &amp; Entertainment</title>
+    <link rel="canonical" href="https://sounditent.com/" />
+    <link rel="alternate" hreflang="en" href="https://sounditent.com/" />
+    <link rel="alternate" hreflang="fr" href="https://sounditent.com/" />
+    <link rel="alternate" hreflang="zh" href="https://sounditent.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://sounditent.com/" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="application-name" content="Ladidaa" />
+    <meta name="description" content="Ladidaa is your all-in-one nightlife, events, DJs, and venue discovery app. Discover events, buy tickets, book DJs and artists, and connect with venues." />
+    <meta name="keywords" content="Ladidaa, entertainment, events, DJ booking, buy tickets, nightlife, artists booking, venues" />
+    <meta name="author" content="Ladidaa" />
+
+    <!-- ── Favicons ── -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=4" />
+    <link rel="shortcut icon" href="/favicon.ico?v=4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=4" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
+    <link rel="manifest" href="/site.webmanifest?v=4" />
+    <meta name="theme-color" content="#000000" />
+
+    <!-- ── Native app behavior on iOS/Android home-screen installs ── -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ladidaa" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- ── Anti-flash theme bootstrapper ── -->
+    <script>
+      (function() {
+        try {
+          var stored = localStorage.getItem('theme-storage');
+          var theme = 'dark';
+          if (stored) {
+            var parsed = JSON.parse(stored);
+            if (parsed && parsed.state && parsed.state.theme) {
+              theme = parsed.state.theme;
+            }
+          }
+          var isDark = theme !== 'light';
+          var root = document.documentElement;
+          if (isDark) {
+            root.classList.add('dark');
+            root.classList.remove('light');
+            root.style.colorScheme = 'dark';
+            root.setAttribute('data-theme', 'dark');
+          } else {
+            root.classList.remove('dark');
+            root.classList.add('light');
+            root.style.colorScheme = 'light';
+            root.setAttribute('data-theme', 'light');
+          }
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#000000' : '#fffacd');
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- ── Cache control ── -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+
+    <!-- ── Open Graph ── -->
+    <meta property="og:site_name" content="Ladidaa" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Ladidaa | Events, DJs & Entertainment in China" />
+    <meta property="og:description" content="Ladidaa is China's #1 entertainment platform for the African and international community. Discover events, buy tickets, book DJs and artists, find food vendors, and connect with businesses across China." />
+    <meta property="og:image" content="https://sounditent.com/logo.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://sounditent.com/" />
+
+    <!-- ── Twitter Card ── -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Ladidaa | Events, DJs & Entertainment in China" />
+    <meta name="twitter:description" content="Ladidaa is China's #1 entertainment platform for the African and international community. Discover events, buy tickets, book DJs and artists, find food vendors, and connect with businesses across China." />
+    <meta name="twitter:image" content="https://sounditent.com/logo.png" />
+
+    <!-- ── JSON-LD Structured Data, readable by Google & AI bots without JS ── -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://sounditent.com/#website",
+          "url": "https://sounditent.com/",
+          "name": "Ladidaa",
+          "alternateName": ["Ladidaa"],
+          "publisher": {
+            "@id": "https://sounditent.com/#organization"
+          },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://sounditent.com/events?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "WebApplication",
+          "@id": "https://sounditent.com/#webapp",
+          "name": "Ladidaa",
+          "alternateName": ["Ladidaa"],
+          "url": "https://sounditent.com",
+          "logo": "https://sounditent.com/logo.png",
+          "description": "Ladidaa is an entertainment platform for the African and international community in China. It allows users to discover events, purchase tickets, book DJs and artists, find food and product vendors, connect with local businesses, and grow entertainment networks.",
+          "applicationCategory": "EntertainmentApplication",
+          "operatingSystem": "Web, iOS, Android",
+          "featureList": [
+            "Discover entertainment events in China",
+            "Purchase tickets for events",
+            "Book DJs, artists, dancers, and photographers",
+            "Find food and product vendors",
+            "Connect with local businesses",
+            "City guides for African and international community"
+          ],
+          "publisher": {
+            "@id": "https://sounditent.com/#organization"
+          }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://sounditent.com/#organization",
+          "name": "Ladidaa",
+          "alternateName": ["Ladidaa"],
+          "url": "https://sounditent.com",
+          "logo": "https://sounditent.com/logo.png",
+          "sameAs": [],
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "email": "support@sounditent.com",
+            "telephone": "+86-191-2131-7942",
+            "contactType": "customer support"
+          }
+        },
+        {
+          "@type": "LocalBusiness",
+          "@id": "https://sounditent.com/#localbusiness",
+          "name": "Ladidaa",
+          "image": "https://sounditent.com/logo.png",
+          "url": "https://sounditent.com",
+          "telephone": "+86-191-2131-7942",
+          "email": "support@sounditent.com",
+          "priceRange": "$$",
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Shanghai",
+            "addressCountry": "CN"
+          }
+        }
+      ]
+    }
+    </script>
+
+    <!-- ── Google Consent Mode v2 (Default: Denied until user consent) ── -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('consent', 'default', {
+        'ad_storage': 'denied',
+        'ad_user_data': 'denied',
+        'ad_personalization': 'denied',
+        'analytics_storage': 'denied',
+        'wait_for_update': 500
+      });
+    </script>
+  </head>
+  <body style="background-color: #020b00; margin: 0; padding: 0;">
+    <!-- WeChat in-app browser detection & redirect helper -->
+    <script>
+      (function() {
+        var ua = navigator.userAgent.toLowerCase();
+        var isWeChat = /micromessenger/.test(ua);
+        var isWeiBo = /weibo/.test(ua);
+        var isSocialBrowser = isWeChat || isWeiBo;
+
+        if (isSocialBrowser) {
+          var path = window.location.pathname;
+          // Exclude app pages and ticket/content routes from static WeChat lock screen
+          var isAppPage = /^\/(events|artists|vendors|profiles|marketplace|city-guide|food|recaps|community|tickets|ticket|checkout|login|register|user|payment|on-site-tools|validate|scan)\b/.test(path) || path === '/';
+          if (!isAppPage) {
+            document.documentElement.setAttribute('data-wechat', '1');
+          }
+        }
+      })();
+    </script>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         Static pre-rendered content, visible to Google OAuth reviewers and
+         search engine bots BEFORE JavaScript loads. React replaces this once
+         the app mounts. Keep this in sync with what the app actually does.
+    ═══════════════════════════════════════════════════════════════════════ -->
+    <div id="root">
+      <!-- Branded loading screen shown while React initialises -->
+      <div id="static-loader" style="
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        min-height: 100dvh;
+        background-color: #000000;
+        display: grid;
+        grid-template-rows: 1fr auto 1fr;
+        justify-items: center;
+        align-items: center;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        padding: max(1rem, env(safe-area-inset-top, 0px)) 24px max(1.5rem, env(safe-area-inset-bottom, 0px));
+        box-sizing: border-box;
+        overflow: hidden;
+        z-index: 99999;
+      ">
+        <!-- Row 1 spacer for exact vertical centering -->
+        <div aria-hidden="true"></div>
+
+        <!-- Subtle brand-colour glow behind logo -->
+        <div style="
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          width: min(85vw, 20rem);
+          height: min(85vw, 20rem);
+          border-radius: 50%;
+          background: rgba(184, 17, 4, 0.25);
+          filter: blur(100px);
+          pointer-events: none;
+        "></div>
+
+        <!-- Row 2: Center Official Ladidaa Lockup -->
+        <div style="position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+          <img
+            src="/intro_drum.png"
+            alt="Ladidaa"
+            style="height: 8rem; width: auto; max-width: 80vw; object-fit: contain; margin-bottom: 1.25rem; filter: drop-shadow(0 0 28px rgba(255, 250, 205, 0.45));"
+            onerror="this.src='/mobile-logo.png'"
+          />
+          <img
+            src="/intro_sound.png"
+            alt="Ladidaa"
+            style="height: 3rem; width: auto; max-width: 80vw; object-fit: contain; margin-bottom: 0.875rem; filter: drop-shadow(0 0 22px rgba(255, 250, 205, 0.4));"
+          />
+          <p style="
+            color: #fffacd;
+            font-size: 0.6875rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            margin: 0;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 18px rgba(184, 17, 4, 0.45);
+          ">
+            LAYF NA ENJƆYMƐNT
+          </p>
+        </div>
+
+        <!-- WeChat prompt if applicable -->
+        <div id="wechat-open-btn" style="display:none; flex-direction:column; align-items:center; gap:1rem; width:100%; max-width:20rem; margin-top:1.5rem; position: relative; z-index: 2;">
+          <p style="color:#999; font-size:0.875rem; text-align:center; margin:0; line-height:1.6;">
+            For the best experience, open Ladidaa in your default browser.
+          </p>
+          <a
+            id="open-in-browser-link"
+            href="#"
+            onclick="window.location.href = window.location.href.replace('http://','https://') + (window.location.href.indexOf('?')>=0?'&':'?') + '_t=' + Date.now(); return false;"
+            style="
+              display: block;
+              width: 100%;
+              padding: 0.875em 1.25em;
+              background: #fffacd;
+              color: #000000;
+              text-align: center;
+              border-radius: 0.75rem;
+              font-weight: 800;
+              font-size: 1rem;
+              text-decoration: none;
+              box-sizing: border-box;
+            "
+          >
+            🌐 Open in Browser
+          </a>
+          <p style="color:#555; font-size:0.75rem; text-align:center; margin:0;">
+            Tap <strong style="color:#fffacd;">···</strong> in the top right → <strong style="color:#fffacd;">Open in Browser</strong>
+          </p>
+        </div>
+
+        <!-- Row 3: Loading circle anchored at bottom -->
+        <div id="loading-spinner" style="align-self: end; display:flex; flex-direction:column; align-items:center; gap:0.75rem; padding-bottom: 0.5rem; z-index: 2;">
+          <div style="
+            width: 2rem; height: 2rem;
+            border: 2.5px solid rgba(184, 17, 4, 0.35);
+            border-top-color: #fffacd;
+            border-radius: 50%;
+            box-shadow: 0 0 14px rgba(184, 17, 4, 0.35);
+            animation: spin 0.85s linear infinite;
+          "></div>
+          <p style="color:rgba(255, 250, 205, 0.8); font-size:0.75rem; font-weight:500; letter-spacing:0.05em; margin:0; white-space:nowrap;">Loading Ladidaa…</p>
+        </div>
+
+        <style>
+          @keyframes spin { to { transform: rotate(360deg); } }
+        </style>
+      </div>
+
+      <!-- Hidden SEO / OAuth review content (not visible to users) -->
+      <div aria-hidden="true" style="display:none;">
+        <main>
+          <h1>Ladidaa</h1>
+          <p>
+            <strong>Ladidaa</strong> is an entertainment and experiences platform built around one simple belief: life is meant to be enjoyed.
+            Sign in with Google to access your personalised event feed, tickets, artist bookings, and vendor marketplace.
+          </p>
+          <h2>What Ladidaa does</h2>
+          <ul>
+            <li>Discover upcoming entertainment events across China</li>
+            <li>Buy and manage tickets for events</li>
+            <li>Book DJs, artists, dancers, and photographers</li>
+            <li>Browse and order from food and product vendors</li>
+            <li>Connect with local businesses via city guides</li>
+            <li>Manage your organiser, artist, or vendor dashboard</li>
+          </ul>
+          <h2>Why we use Google Sign-In</h2>
+          <p>
+            Ladidaa uses Google Sign-In so you can create and access your account quickly and securely.
+            We only request your basic profile (name and email address) to create your Ladidaa account.
+            We do not access your Google contacts, calendar, Gmail, Drive, or any other Google services.
+          </p>
+          <p>
+            <a href="https://sounditent.com/privacy">Privacy Policy</a>
+            <a href="https://sounditent.com/terms">Terms of Service</a>
+            <a href="mailto:info@sounditent.com">Contact Us</a>
+          </p>
+        </main>
+      </div>
+    </div>
+
+    <noscript>
+      <main style="font-family:sans-serif;max-width:50rem;margin:2.5rem auto;padding:0 1.25rem;background:#020b00;color:#e5e5e5;min-height:100dvh;">
+        <img src="/logo.png" alt="Ladidaa" style="height:3rem;margin-bottom:1.5rem;" />
+        <h1 style="color:#d3da0c;">Ladidaa, Entertainment Platform</h1>
+        <p>Ladidaa is an entertainment platform for the African and international community in China. Please enable JavaScript to use the full platform.</p>
+        <ul>
+          <li>Discover events in China</li>
+          <li>Buy tickets for entertainment experiences</li>
+          <li>Book DJs, artists, dancers, and photographers</li>
+          <li>Find vendors and connect with businesses</li>
+        </ul>
+        <p><a href="https://sounditent.com/about" style="color:#d3da0c;">Learn more about Ladidaa</a></p>
+      </main>
+    </noscript>
+
+    <script>
+      // Show "Open in Browser" button if WeChat browser is detected - BUT allow
+      // all content, ticket, and app routes to load normally in WeChat.
+      (function() {
+        var ua = navigator.userAgent.toLowerCase();
+        if (!/micromessenger/.test(ua)) return;
+
+        var path = window.location.pathname;
+        var isAppPage = /^\/(events|artists|vendors|profiles|marketplace|city-guide|food|recaps|community|tickets|ticket|checkout|login|register|user|payment|on-site-tools|validate|scan)\b/.test(path) || path === '/';
+
+        // On content & app pages, let the SPA load normally - do NOT show interstitial
+        if (isAppPage) return;
+
+        var btn = document.getElementById('wechat-open-btn');
+        var spinner = document.getElementById('loading-spinner');
+        if (btn) btn.style.display = 'flex';
+        if (spinner) spinner.style.display = 'none';
+      })();
+    </script>
+
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

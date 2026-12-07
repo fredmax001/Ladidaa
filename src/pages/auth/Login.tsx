@@ -1,0 +1,449 @@
+import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router-dom';
+import { Loader2, Mail, Lock, Eye, EyeOff, KeyRound, Smartphone } from 'lucide-react';
+import { useAuthStore } from '@/store/authStore';
+import { toast } from 'sonner';
+import GoogleAuthButton from '@/components/GoogleAuthButton';
+import { API_BASE_URL } from '@/config/api';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { isNativeMobileApp, isPWAInstalled } from '@/lib/platform';
+
+const Login = () => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { setSelectedCity, loginWithEmail, logout } = useAuthStore();
+  const isMobile = useIsMobile();
+  const isDesktopWeb = !isMobile && !isNativeMobileApp() && !isPWAInstalled();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [twoFactor, setTwoFactor] = useState<{ token: string; mode: string } | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+
+  // Preload dashboard chunks while user enters credentials so post-login navigation is instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('@/pages/business/Dashboard').catch(() => {});
+      import('@/pages/artist/Dashboard').catch(() => {});
+      import('@/pages/vendor/Dashboard').catch(() => {});
+      import('@/pages/user/Dashboard').catch(() => {});
+    }, 150);
+    return () => clearTimeout(timer);
+  }, []);
+
+  interface Profile {
+    role?: string;
+    role_type?: string;
+    staff_role?: string | null;
+    staff_permissions?: Record<string, boolean> | null;
+  }
+
+  const getRedirectPath = (profile: Profile | null): string => {
+    if (!profile) {
+      return '/';
+    }
+
+    const staffRole = (profile.staff_role || '').toLowerCase();
+    if (staffRole === 'finance' || profile.staff_permissions?.financials) {
+      return '/dashboard/business/finance';
+    }
+
+    const roleType = profile.role_type || profile.role;
+    const legacyRole = profile.role;
+
+    if (roleType === 'admin' ||
+      roleType === 'super_admin' ||
+      legacyRole === 'admin' ||
+      legacyRole === 'super_admin' ||
+      profile.role === 'ADMIN' ||
+      profile.role === 'SUPER_ADMIN') {
+      return '/admin/dashboard';
+    }
+
+    if (roleType === 'business' ||
+      legacyRole === 'organizer' ||
+      legacyRole === 'business' ||
+      profile.role === 'BUSINESS' ||
+      profile.role === 'ORGANIZER') {
+      return '/dashboard/business';
+    }
+
+    if (roleType === 'artist' ||
+      legacyRole === 'dj' ||
+      legacyRole === 'artist' ||
+      profile.role === 'ARTIST') {
+      return '/dashboard/artist';
+    }
+
+    if (roleType === 'vendor' ||
+      legacyRole === 'vendor' ||
+      profile.role === 'VENDOR') {
+      return '/dashboard/vendor';
+    }
+
+    return '/';
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!email) {
+      toast.error(t('auth.login.enterIdentifierError', { method: t('auth.login.email') }));
+      return;
+    }
+
+    if (!password) {
+      toast.error(t('auth.login.enterPasswordError'));
+      return;
+    }
+
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeoutId));
+      const data = await res.json();
+      if (data?.requires_2fa) {
+        setTwoFactor({ token: data.two_factor_token, mode: 'email' });
+        setOtpCode('');
+        setPassword('');
+        setIsSubmitting(false);
+        return;
+      }
+      if (!res.ok) throw new Error(data?.error?.message || data?.detail || t('auth.login.loginFailed'));
+
+      const userProfile = await loginWithEmail(email.trim().toLowerCase(), password, data);
+      import('@/lib/analytics').then(({ Analytics }) => {
+        Analytics.trackEvent('login', 'engagement', { method: 'email' });
+      }).catch(() => {});
+      finalizeLogin(userProfile || useAuthStore.getState().profile);
+    } catch (error) {
+      const errMsg = (error as Error)?.name === 'AbortError'
+        ? 'Connection timed out. Please check your network and try again.'
+        : (error as Error).message || t('auth.login.loginFailed');
+      toast.error(errMsg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const profileFromBackendUser = (data: any) => {
+    const backendUser = data.user;
+    localStorage.setItem('auth-token', data.access_token);
+
+    const backendRole = (backendUser.role || '').toLowerCase();
+    let role_type = 'user';
+    let role = 'user';
+    if (backendRole === 'business' || backendRole === 'organizer') { role_type = 'business'; role = 'organizer'; }
+    else if (backendRole === 'artist' || backendRole === 'dj') { role_type = 'artist'; role = 'dj'; }
+    else if (backendRole === 'super_admin') { role_type = 'super_admin'; role = 'admin'; }
+    else if (backendRole === 'admin') { role_type = 'admin'; role = 'admin'; }
+    else if (backendRole === 'vendor') { role_type = 'vendor'; role = 'vendor'; }
+
+    const userProfile = {
+      id: String(backendUser.id),
+      email: backendUser.email || '',
+      phone: backendUser.phone,
+      role: role,
+      role_type: role_type,
+      status: backendUser.status || 'active',
+      first_name: backendUser.first_name,
+      last_name: backendUser.last_name,
+      display_name: `${backendUser.first_name || ''} ${backendUser.last_name || ''}`.trim(),
+      avatar_url: backendUser.avatar_url,
+      is_verified: backendUser.is_verified,
+      staff_id: backendUser.staff_id ?? null,
+      staff_role: backendUser.staff_role ?? null,
+      staff_permissions: backendUser.staff_permissions ?? null,
+      business_name: backendUser.business_name ?? null,
+    };
+
+    const profileCity = backendUser.preferred_city || backendUser.city_id || '';
+    if (profileCity) setSelectedCity(profileCity);
+    return userProfile;
+  };
+
+  const finalizeLogin = (userProfile: any) => {
+    const targetPath = getRedirectPath(userProfile);
+    if (isDesktopWeb && targetPath === '/') {
+      logout();
+      toast.error('Attendee accounts use the Ladidaa mobile app or PWA.');
+      navigate('/download');
+      return;
+    }
+    const storeProfile = useAuthStore.getState().profile;
+    const profileCity = (storeProfile as any)?.preferred_city || (storeProfile as any)?.city_id || '';
+    if (profileCity) setSelectedCity(profileCity);
+    toast.success(t('auth.login.welcomeBack'));
+    navigate(targetPath);
+  };
+
+  const handleVerify2fa = async () => {
+    if (!twoFactor || otpCode.length !== 6 || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ two_factor_token: twoFactor.token, code: otpCode })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message || data?.detail || t('kit.security.wrongCode'));
+      const userProfile = await loginWithEmail(email, password, data);
+      finalizeLogin(userProfile || useAuthStore.getState().profile);
+    } catch (error) {
+      toast.error((error as Error).message || t('kit.security.wrongCode'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+
+  const handleGoogleSuccess = async (token: string) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/google/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        const userProfile = await loginWithEmail(data.user?.email || '', '', data);
+        const resolvedProfile = userProfile || useAuthStore.getState().profile;
+        const targetPath = data.redirect_url || getRedirectPath(resolvedProfile);
+        if (isDesktopWeb && (targetPath === '/' || targetPath === '')) {
+          logout();
+          toast.error('Attendee accounts use the Ladidaa mobile app or PWA.');
+          navigate('/download');
+          return;
+        }
+        const googleCity = data.user?.preferred_city || data.user?.city_id || '';
+        if (googleCity) {
+          setSelectedCity(googleCity);
+        }
+        toast.success(t('auth.login.loginSuccessful'));
+        navigate(targetPath);
+      } else {
+        toast.error(data?.error?.message || data?.detail || t('auth.login.googleLoginFailed'));
+      }
+    } catch (error) {
+      toast.error((error as Error)?.message || t('auth.login.googleLoginError'));
+      console.error(error);
+    }
+  };
+
+  const handleGoogleError = (error?: unknown) => {
+    console.error('Google login failed:', error);
+    const errorMsg = error instanceof Error ? error.message : typeof error === 'string' ? error : (error as any)?.message || '';
+    if (errorMsg.toLowerCase().includes('cancel') || (error as any)?.code === 'USER_CANCELLED') {
+      return;
+    }
+    if (errorMsg) {
+      toast.error(`${t('auth.login.googleLoginFailed')}: ${errorMsg}`);
+    } else {
+      toast.error(t('auth.login.googleLoginFailed'));
+    }
+  };
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="text-center mb-6">
+        <h1 className="text-xl font-semibold text-black dark:text-white mb-1">
+          {isDesktopWeb ? t('nav.login', 'Login') : t('auth.login.title')}
+        </h1>
+        <p className="text-black/70 dark:text-gray-400 text-sm">
+          {isDesktopWeb
+            ? 'Sign in for Event Organizers, Artists & Venues'
+            : t('auth.login.subtitle')}
+        </p>
+        {isDesktopWeb && (
+          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+            {['Event Organizers', 'Artists / DJs', 'Venues'].map((roleLabel) => (
+              <span
+                key={roleLabel}
+                className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-medium bg-[#b81104]/10 text-[#b81104] dark:bg-[#fffacd]/15 dark:text-[#fffacd] border border-[#b81104]/25 dark:border-[#fffacd]/30"
+              >
+                {roleLabel}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Two-factor verification step */}
+      {twoFactor ? (
+        <div>
+          <div className="text-center mb-6">
+            <h1 className="text-xl font-semibold text-[#000000] dark:text-white mb-1">{t('kit.security.loginTwoFactorTitle')}</h1>
+            <p className="text-gray-600 dark:text-gray-400 text-sm">{t('kit.security.loginTwoFactorDesc')}</p>
+          </div>
+          <div className="space-y-4">
+            <input
+              type="text"
+              inputMode="numeric"
+              autoFocus
+              value={otpCode}
+              onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onKeyDown={e => { if (e.key === 'Enter') handleVerify2fa(); }}
+              placeholder="••••••"
+              className="w-full px-4 py-4 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white text-center text-2xl tracking-[0.6em] placeholder-gray-400 dark:placeholder-gray-600 focus:border-[#000000] dark:focus:border-[#b81104] focus:outline-none transition-colors"
+            />
+            <button
+              onClick={handleVerify2fa}
+              disabled={isSubmitting || otpCode.length !== 6}
+              className="w-full py-3 bg-[#000000] text-[#b81104] dark:bg-[#fffacd] dark:text-black font-semibold rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : t('kit.security.verify')}
+            </button>
+            <button
+              onClick={() => { setTwoFactor(null); setOtpCode(''); }}
+              className="w-full py-2 text-gray-600 dark:text-gray-400 text-sm hover:text-[#000000] dark:hover:text-white transition-colors"
+            >
+              {t('kit.common.back')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+      {/* Login Form */}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Email Input */}
+        <div>
+          <label className="block text-[#000000] dark:text-white text-sm font-medium mb-2">{t('auth.login.emailLabel')}</label>
+          <div className="relative">
+            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t('auth.login.emailPlaceholder')}
+              required
+              className="w-full pl-12 pr-4 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#000000] dark:focus:border-[#b81104] focus:outline-none transition-colors"
+            />
+          </div>
+        </div>
+
+        {/* Password Input */}
+        <div>
+          <label className="block text-[#000000] dark:text-white text-sm font-medium mb-2">{t('auth.login.passwordLabel')}</label>
+          <div className="relative">
+            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={t('auth.login.passwordPlaceholder')}
+              className="w-full pl-12 pr-12 py-3 bg-[#f7f0be] dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-lg text-[#000000] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:border-[#000000] dark:focus:border-[#b81104] focus:outline-none transition-colors"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-[#000000] dark:hover:text-white"
+            >
+              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            </button>
+          </div>
+          <div className="flex justify-end mt-1">
+            <Link to="/forgot-password" className="text-gray-700 dark:text-[#b81104] text-sm hover:underline font-medium">
+              {t('auth.login.forgotPasswordLink')}
+            </Link>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="w-full py-3 bg-[#000000] text-[#b81104] dark:bg-[#fffacd] dark:text-black font-semibold rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" />
+              {t('auth.login.signingIn')}
+            </>
+          ) : (
+            t('auth.login.signIn')
+          )}
+        </button>
+      </form>
+
+      </>
+      )}
+
+
+      {/* Divider */}
+      <div className="relative my-6">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-black/10 dark:border-white/10"></div>
+        </div>
+        <div className="relative flex justify-center text-sm">
+          <span className="px-2 bg-[#fffacd] dark:bg-[#111111] text-gray-600 dark:text-gray-400">{t('auth.login.orContinueWith')}</span>
+        </div>
+      </div>
+
+      {/* Google Login */}
+      <div className="flex justify-center">
+        <GoogleAuthButton
+          text="signin_with"
+          buttonLabel={t('auth.login.googleSignIn')}
+          onToken={handleGoogleSuccess}
+          onError={handleGoogleError}
+        />
+      </div>
+
+      {/* Sign Up Link */}
+      <p className="text-center text-gray-600 dark:text-gray-400 text-sm mt-6">
+        {t('auth.login.noAccountText')}{' '}
+        <Link to="/register" className="text-[#000000] dark:text-[#b81104] font-semibold hover:underline">
+          {t('auth.login.signUpLink')}
+        </Link>
+      </p>
+
+      {/* Bottom Action: Desktop Web App Notice vs Mobile Guest Explore */}
+      {isDesktopWeb ? (
+        <div className="mt-4 pt-4 border-t border-black/10 dark:border-white/10 space-y-2.5 text-center">
+          <p className="text-xs text-black/65 dark:text-gray-400">
+            Attending an event? Use the Ladidaa mobile app or PWA.
+          </p>
+          <Link
+            to="/download"
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#b81104] text-[#fffacd] dark:bg-[#fffacd] dark:text-black hover:opacity-90 text-xs font-bold transition-opacity"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            Get the Ladidaa App
+          </Link>
+        </div>
+      ) : (
+        <div className="mt-4 pt-4 border-t border-black/10 dark:border-white/10 text-center">
+          <button
+            type="button"
+            onClick={() => {
+              localStorage.setItem('soundit_onboarding_completed', 'true');
+              navigate('/');
+            }}
+            className="w-full py-2.5 px-4 rounded-lg bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 text-[#000000] dark:text-[#b81104] text-xs font-bold tracking-wide transition-colors cursor-pointer"
+          >
+            Continue as Guest &amp; Explore Platform
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Login;
